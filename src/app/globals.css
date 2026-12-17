@@ -71,10 +71,13 @@
   --shadow-color: rgba(0, 0, 0, 0.5);
 }
 
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
+/* 리셋은 base 레이어에 둬야 Tailwind 여백 유틸리티(p-4, gap-4 등)가 정상 적용된다 */
+@layer base {
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
 }
 
 html {

@@ -7,8 +7,9 @@ import { supabase } from '@/lib/supabase';
 import { ThemeToggle } from './ThemeToggle';
 import { useCartStore } from '@/store/cartStore';
 import { useAdmin } from '@/hooks/useAdmin';
-import { Menu, X, ShoppingBag, User as UserIcon, LogOut, Package, ShieldCheck, ChevronRight, MessageCircle, Zap } from 'lucide-react';
+import { Menu, X, ShoppingBag, User as UserIcon, LogOut, Package, ShieldCheck, ChevronRight, MessageCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { SHOP } from '@/lib/shop';
 
 export function Navigation() {
     const router = useRouter();
@@ -32,16 +33,16 @@ export function Navigation() {
 
     const isCheckout = pathname === '/checkout';
 
+    // 관리자 화면은 자체 상단바를 사용
+    if (pathname.startsWith('/admin')) return null;
+
     return (
         <>
             <header className="sticky top-0 left-0 right-0 z-50 bg-[var(--bg-dark)]/80 backdrop-blur-xl transition-all duration-500">
                 <nav className="container-main h-16 flex items-center justify-between">
                     {/* Logo */}
                     <Link href="/" className="flex items-center gap-2 group z-50">
-                        <div className="w-6 h-6 flex items-center justify-center border border-[var(--text-primary)] transition-all duration-300 group-hover:bg-[var(--text-primary)]">
-                            <Zap className="w-3.5 h-3.5 text-[var(--text-primary)] group-hover:text-[var(--bg-dark)] transition-colors duration-300" />
-                        </div>
-                        <span className="text-xl font-bold font-serif tracking-[0.2em] truncate mt-0.5">AI FASHION</span>
+                        <span className="text-xl font-bold font-serif tracking-[0.2em] truncate mt-0.5">{SHOP.name}</span>
                     </Link>
 
                     {/* Desktop Navigation */}

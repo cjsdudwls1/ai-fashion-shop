@@ -4,8 +4,9 @@ import { useEffect, useState } from 'react';
 import { useCartStore } from '@/store/cartStore';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { getShippingFee } from '@/lib/orderUtils';
-import { syncLatestPrices } from '@/services/priceService';
+import { calcShippingFee } from '@/lib/shipping';
+import { useShopSettings } from '@/hooks/useShopSettings';
+import { syncCart, invalidMessage } from '@/lib/cartSync';
 import { CartEmptyState } from '@/components/cart/CartEmptyState';
 import { CartItemCard } from '@/components/cart/CartItemCard';
 import OrderSummary from '@/components/checkout/OrderSummary';
@@ -16,9 +17,15 @@ export default function CartPage() {
     const [mounted, setMounted] = useState(false);
     const [isChecking, setIsChecking] = useState(false);
 
+    const { settings } = useShopSettings();
+
     useEffect(() => {
         setMounted(true);
-        syncLatestPrices();
+        // 최신 가격/재고 확인 (품절·판매종료 안내)
+        syncCart().then(r => {
+            const msg = invalidMessage(r);
+            if (msg) toast.error(msg, { duration: 6000 });
+        }).catch(() => {});
     }, []);
 
     const handleCheckout = async () => {
@@ -26,24 +33,10 @@ export default function CartPage() {
 
         setIsChecking(true);
         try {
-            // 1. Validate Stock
-            const response = await fetch('/api/cart/validate', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ items }),
-            });
-
-            const data = await response.json();
-
-            if (!response.ok) throw new Error(data.error || '재고 확인 중 오류');
-
-            const invalidItems = data.results.filter((res: any) => !res.valid);
-
-            if (invalidItems.length > 0) {
-                const errors = invalidItems.map((item: any) =>
-                    `${items.find((i: any) => i.id === item.id)?.title}: ${item.message}`
-                ).join('\n');
-                toast.error(`일부 상품의 재고가 부족합니다:\n${errors}`);
+            const results = await syncCart();
+            const msg = invalidMessage(results);
+            if (msg) {
+                toast.error(`주문할 수 없는 상품이 있습니다. 수량을 줄이거나 삭제해주세요.\n${msg}`, { duration: 6000 });
                 return;
             }
 
@@ -52,7 +45,7 @@ export default function CartPage() {
 
         } catch (error) {
             console.error(error);
-            toast.error('주문 처리 중 오류가 발생했습니다.');
+            toast.error(error instanceof Error ? error.message : '주문 처리 중 오류가 발생했습니다.');
         } finally {
             setIsChecking(false);
         }
@@ -69,7 +62,7 @@ export default function CartPage() {
     }
 
     const totalPrice = getTotalPrice();
-    const finalPrice = totalPrice + getShippingFee(totalPrice);
+    const finalPrice = totalPrice + calcShippingFee(totalPrice, settings);
 
     return (
         <div className="min-h-screen bg-[var(--bg-dark)] cart-page-wrapper" style={{ paddingTop: '100px', paddingBottom: '120px' }}>

@@ -1,0 +1,69 @@
+// 관리자 상품 단건 조회 / 수정 / 판매상태 변경 / 삭제
+import { NextRequest, NextResponse } from 'next/server';
+import { supabaseAdmin } from '@/lib/supabaseAdmin';
+import { adminApi } from '@/lib/server/api';
+import { getProductById } from '@/lib/server/products';
+import { toDbProduct } from '@/lib/server/productInput';
+import { variantKey } from '@/lib/productUtils';
+import { revalidatePath } from 'next/cache';
+
+type Ctx = { params: Promise<{ id: string }> };
+
+export async function GET(_req: NextRequest, { params }: Ctx) {
+    return adminApi(async () => {
+        const { id } = await params;
+        const product = await getProductById(id, true);
+        if (!product) return NextResponse.json({ error: '상품을 찾을 수 없습니다.' }, { status: 404 });
+        return NextResponse.json({ product });
+    });
+}
+
+// 전체 수정
+export async function PUT(req: NextRequest, { params }: Ctx) {
+    return adminApi(async () => {
+        const { id } = await params;
+        const before = await getProductById(id, true);
+        if (!before) return NextResponse.json({ error: '상품을 찾을 수 없습니다.' }, { status: 404 });
+        const row = toDbProduct(await req.json());
+        const { error } = await supabaseAdmin.from('products').update(row).eq('id', id);
+        if (error) throw new Error(error.message);
+
+        // 재고 변경분 기록
+        const old = new Map(before.variants.map(v => [variantKey(v.color, v.size), v.stock]));
+        const logs = row.variants
+            .map(v => ({ v, diff: v.stock - (old.get(variantKey(v.color, v.size)) ?? 0) }))
+            .filter(x => x.diff !== 0)
+            .map(({ v, diff }) => ({
+                product_id: id, product_name: row.name, color: v.color, size: v.size,
+                change: diff, stock_after: v.stock, reason: 'edit', memo: '상품 수정',
+            }));
+        if (logs.length) await supabaseAdmin.from('stock_logs').insert(logs);
+        revalidatePath('/', 'layout');
+        return NextResponse.json({ success: true });
+    });
+}
+
+// 판매중/숨김 전환
+export async function PATCH(req: NextRequest, { params }: Ctx) {
+    return adminApi(async () => {
+        const { id } = await params;
+        const { isActive } = await req.json();
+        const { error } = await supabaseAdmin.from('products')
+            .update({ is_active: !!isActive, updated_at: new Date().toISOString() }).eq('id', id);
+        if (error) throw new Error(error.message);
+        revalidatePath('/', 'layout');
+        return NextResponse.json({ success: true });
+    });
+}
+
+// 삭제 (주문 기록 보존을 위해 실제로는 숨김 + 삭제표시)
+export async function DELETE(_req: NextRequest, { params }: Ctx) {
+    return adminApi(async () => {
+        const { id } = await params;
+        const { error } = await supabaseAdmin.from('products')
+            .update({ deleted_at: new Date().toISOString(), is_active: false }).eq('id', id);
+        if (error) throw new Error(error.message);
+        revalidatePath('/', 'layout');
+        return NextResponse.json({ success: true });
+    });
+}

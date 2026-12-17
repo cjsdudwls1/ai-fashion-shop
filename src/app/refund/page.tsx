@@ -1,8 +1,8 @@
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
-  title: '환불 정책 | AI 패션샵',
-  description: 'AI 패션샵의 교환, 반품, 환불 정책 안내입니다.',
+  title: '환불 정책',
+  description: '교환, 반품, 환불 정책 안내입니다.',
 }
 
 export default function RefundPage() {
@@ -16,7 +16,7 @@ export default function RefundPage() {
 
         <section style={{ padding: '20px 24px', background: 'var(--bg-elevated)', borderRadius: 8, borderLeft: '4px solid var(--primary-color)' }}>
           <p style={{ color: 'var(--text-primary)', fontWeight: 500 }}>
-            AI 패션샵은 전자상거래 등에서의 소비자보호에 관한 법률(이하 &quot;전자상거래법&quot;)에 따라
+            모딕(MODIC)은 전자상거래 등에서의 소비자보호에 관한 법률(이하 &quot;전자상거래법&quot;)에 따라
             소비자의 교환 및 환불 권리를 보장합니다.
           </p>
         </section>

@@ -13,9 +13,10 @@ import { useCartStore } from '@/store/cartStore';
 import ShippingForm from '@/components/checkout/ShippingForm';
 import OrderSummary from '@/components/checkout/OrderSummary';
 import DepositInfo from '@/components/checkout/DepositInfo';
-import { getShippingFee } from '@/lib/orderUtils';
 import toast from 'react-hot-toast';
-import { syncLatestPrices } from '@/services/priceService';
+import { syncCart, invalidMessage } from '@/lib/cartSync';
+import { calcShippingFee } from '@/lib/shipping';
+import { useShopSettings } from '@/hooks/useShopSettings';
 import { useCheckoutAuth } from '@/hooks/useCheckoutAuth';
 import { useCheckoutForm } from '@/hooks/useCheckoutForm';
 import * as PortOne from '@portone/browser-sdk/v2';
@@ -26,7 +27,7 @@ export default function CheckoutClient() {
     const router = useRouter();
     const { items, getTotalPrice, clearCart } = useCartStore();
 
-    const { user, authLoading, defaultShipping } = useCheckoutAuth();
+    const { authLoading, defaultShipping } = useCheckoutAuth();
     const {
         shippingInfo,
         setShippingInfo,
@@ -45,12 +46,18 @@ export default function CheckoutClient() {
     const [paymentMethod, setPaymentMethod] = useState<PaymentMethodType>('bank_transfer');
     const isOrderCompleted = useRef(false);
 
-    // 최신 가격 동기화
+    const { settings } = useShopSettings();
+
+    // 최신 가격/재고 동기화
     useEffect(() => {
-        let ignore = false;
-        syncLatestPrices(ignore);
-        return () => { ignore = true; };
-    }, []);
+        syncCart().then(r => {
+            const msg = invalidMessage(r);
+            if (msg) {
+                toast.error(`주문할 수 없는 상품이 있습니다.\n${msg}`, { duration: 6000 });
+                router.replace('/cart');
+            }
+        }).catch(() => {});
+    }, [router]);
 
     // 장바구니 비어있으면 리다이렉트
     useEffect(() => {
@@ -75,116 +82,66 @@ export default function CheckoutClient() {
 
         setIsProcessing(true);
         try {
-            const totalAmount = getTotalPrice() + getShippingFee(getTotalPrice());
+            // 가격·배송비는 서버에서 다시 계산한다 (클라이언트는 상품/옵션/수량만 전송)
             const itemsPayload = items.map(item => ({
                 id: item.id,
-                title: item.title,
-                price: item.price,
                 quantity: item.quantity,
                 selectedColor: item.selectedColor,
                 selectedSize: item.selectedSize,
             }));
 
-            if (paymentMethod === 'bank_transfer') {
-                const response = await fetch('/api/orders', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        userId: user?.id,
-                        items: itemsPayload,
-                        shippingInfo,
-                        depositorName,
-                        totalAmount,
-                        paymentMethod: 'bank_transfer',
-                    }),
-                });
-
-                const data = await response.json();
-
-                if (!response.ok) {
-                    throw new Error(data.error || '주문 처리 중 오류가 발생했습니다.');
-                }
-
-                finishOrder(data.orderCode);
-            } else {
-                // PG 결제 (카드/간편결제)
-                if (!isCardPaymentAvailable()) {
-                    throw new Error('현재 카드/간편결제 준비 중입니다. 무통장입금을 이용해주세요.');
-                }
-
-                const prepareResponse = await fetch('/api/payments/prepare', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        userId: user?.id,
-                        items: itemsPayload,
-                        shippingInfo,
-                        totalAmount,
-                        depositorName: '',
-                    })
-                });
-
-                const prepareData = await prepareResponse.json();
-
-                if (!prepareResponse.ok) {
-                    throw new Error(prepareData.error || '결제 준비 중 오류가 발생했습니다.');
-                }
-
-                const { paymentId, orderId, orderCode } = prepareData;
-
-                const paymentResponse = await PortOne.requestPayment({
-                    storeId: PORTONE_STORE_ID,
-                    channelKey: PORTONE_CHANNEL_KEY,
-                    paymentId,
-                    orderName: items.length > 1 ? `${items[0].title} 외 ${items.length - 1}건` : items[0].title,
-                    totalAmount,
-                    currency: 'CURRENCY_KRW',
-                    payMethod: 'CARD',
-                    customer: {
-                        fullName: shippingInfo.name,
-                        phoneNumber: shippingInfo.phone,
-                    }
-                });
-
-                if (paymentResponse?.code != null) {
-                    // 결제 취소 또는 실패
-                    throw new Error(paymentResponse.message || '결제가 취소되었거나 실패했습니다.');
-                }
-
-                // 사후 검증
-                const verifyResponse = await fetch('/api/payments/verify', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ paymentId, orderId })
-                });
-
-                const verifyData = await verifyResponse.json();
-
-                if (!verifyResponse.ok) {
-                    throw new Error(verifyData.error || '결제 검증 오류가 발생했습니다.');
-                }
-
-                finishOrder(orderCode);
+            if (paymentMethod === 'card' && !isCardPaymentAvailable()) {
+                throw new Error('현재 카드결제 준비 중입니다. 무통장입금을 이용해주세요.');
             }
+
+            const response = await fetch('/api/orders', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ items: itemsPayload, shippingInfo, depositorName, paymentMethod }),
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || '주문 처리 중 오류가 발생했습니다.');
+
+            // 비회원 주문조회용 연락처 임시 저장
+            sessionStorage.setItem('lastOrderPhone', shippingInfo.phone);
+
+            if (paymentMethod === 'bank_transfer') {
+                isOrderCompleted.current = true;
+                clearCart();
+                router.replace(`/checkout/complete?method=bank&code=${data.orderCode}&amount=${data.totalAmount}`);
+                return;
+            }
+
+            // 카드결제: 포트원 결제창 호출
+            // (모바일은 결제 후 redirectUrl 로 이동, PC는 아래 응답을 받음)
+            const paymentResponse = await PortOne.requestPayment({
+                storeId: PORTONE_STORE_ID,
+                channelKey: PORTONE_CHANNEL_KEY,
+                paymentId: data.paymentId,
+                orderName: data.orderName,
+                totalAmount: data.totalAmount,
+                currency: 'CURRENCY_KRW',
+                payMethod: 'CARD',
+                customer: {
+                    fullName: shippingInfo.name,
+                    phoneNumber: shippingInfo.phone.replace(/\D/g, ''),
+                },
+                redirectUrl: `${window.location.origin}/checkout/complete`,
+            });
+
+            const qs = new URLSearchParams({ paymentId: data.paymentId });
+            if (paymentResponse?.code != null) {
+                qs.set('code', String(paymentResponse.code));
+                qs.set('message', paymentResponse.message || '');
+            }
+            isOrderCompleted.current = true;
+            router.replace(`/checkout/complete?${qs.toString()}`);
         } catch (error: unknown) {
             console.error(error);
             const errMsg = error instanceof Error ? error.message : '결제 처리 중 오류가 발생했습니다.';
-            toast.error(errMsg);
+            toast.error(errMsg, { duration: 6000 });
         } finally {
             setIsProcessing(false);
-        }
-    };
-
-    const finishOrder = (orderCode: string) => {
-        isOrderCompleted.current = true;
-        clearCart();
-
-        if (!user) {
-            toast.success(`비회원 주문이 완료되었습니다!\n주문조회 코드: ${orderCode}\n꼭 기억해주세요!`, { duration: 10000 });
-            router.push(`/order-lookup?code=${orderCode}&phone=${encodeURIComponent(shippingInfo.phone)}`);
-        } else {
-            toast.success('주문이 완료되었습니다!');
-            router.push('/profile?tab=orders');
         }
     };
 
@@ -199,7 +156,7 @@ export default function CheckoutClient() {
     if (items.length === 0) return null;
 
     const totalPrice = getTotalPrice();
-    const shippingFee = getShippingFee(totalPrice);
+    const shippingFee = calcShippingFee(totalPrice, settings);
     const finalPrice = totalPrice + shippingFee;
 
     return (

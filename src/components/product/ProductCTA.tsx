@@ -18,7 +18,7 @@ export function ProductCTA({ onAddToCart, onBuyNow, isPurchasing }: ProductCTAPr
                     className="py-[18px] border border-[var(--text-primary)] text-xs font-bold tracking-[0.2em] uppercase text-[var(--text-primary)] bg-transparent hover:bg-[var(--text-primary)] hover:text-[var(--bg-dark)] transition-all duration-300 flex items-center justify-center gap-2 active:scale-[0.98]"
                 >
                     <ShoppingBag className="w-4 h-4" strokeWidth={1.5} />
-                    ADD TO CART
+                    장바구니
                 </button>
                 <button
                     onClick={onBuyNow}
@@ -28,7 +28,7 @@ export function ProductCTA({ onAddToCart, onBuyNow, isPurchasing }: ProductCTAPr
                         : 'bg-[var(--text-primary)] text-[var(--bg-dark)] shadow-[0_4px_14px_rgba(0,0,0,0.1)] hover:shadow-[0_6px_20px_rgba(0,0,0,0.15)] hover:-translate-y-[1px]'
                         }`}
                 >
-                    <span className="relative z-10">{isPurchasing ? 'PROCESSING...' : 'BUY NOW'}</span>
+                    <span className="relative z-10">{isPurchasing ? '이동 중...' : '바로 구매'}</span>
                     {!isPurchasing && (
                         <div className="absolute inset-0 h-full w-full bg-black/10 dark:bg-white/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
                     )}
@@ -43,7 +43,7 @@ export function ProductCTA({ onAddToCart, onBuyNow, isPurchasing }: ProductCTAPr
                         className="py-[16px] border border-[var(--text-primary)] text-[10px] font-bold tracking-[0.15em] uppercase text-[var(--text-primary)] bg-[var(--bg-dark)] flex items-center justify-center gap-1 active:bg-[var(--text-primary)] active:text-[var(--bg-dark)] transition-colors"
                     >
                         <ShoppingBag className="w-3.5 h-3.5" />
-                        CART
+                        장바구니
                     </button>
                     <button
                         onClick={onBuyNow}
@@ -53,7 +53,7 @@ export function ProductCTA({ onAddToCart, onBuyNow, isPurchasing }: ProductCTAPr
                             : 'bg-[var(--text-primary)] text-[var(--bg-dark)]'
                             }`}
                     >
-                        {isPurchasing ? 'PROCESSING...' : 'BUY NOW'}
+                        {isPurchasing ? '이동 중...' : '바로 구매'}
                     </button>
                 </div>
             </div>

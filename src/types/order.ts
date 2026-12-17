@@ -1,46 +1,43 @@
-/**
- * 주문 관련 공유 타입 정의
- * orders/page.tsx, profile/page.tsx 등에서 중복 정의되던 인터페이스를 통합한다.
- */
+/** 주문 관련 공유 타입 */
 
-/** 주문 상품 항목 */
 export interface OrderItem {
     id: string;
     product_id: string;
     product_title: string;
     quantity: number;
     price_at_purchase: number;
-    item_option: { color?: string; size?: string };
-    product_image?: string;
+    item_option: { color?: string | null; size?: string | null };
+    product_image?: string | null;
 }
 
-/** 주문 */
 export interface Order {
     id: string;
     user_id: string | null;
     status: string;
     total_amount: number;
+    items_amount: number | null;
+    shipping_fee: number | null;
+    order_name: string | null;
     shipping_name: string;
     shipping_phone: string;
     shipping_address: string;
     shipping_memo: string | null;
     depositor_name: string | null;
     guest_order_code: string | null;
+    payment_method: string | null;
+    payment_id: string | null;
+    paid_at: string | null;
+    tracking_company: string | null;
+    tracking_number: string | null;
+    shipped_at: string | null;
+    cancelled_at: string | null;
+    cancel_reason: string | null;
+    refunded: boolean | null;
+    admin_memo: string | null;
     created_at: string;
     updated_at: string;
     order_items?: OrderItem[];
 }
-
-/** 상태 변경 로그 (프론트엔드 세션 내 사용) */
-export interface StatusChangeLog {
-    from: string;
-    to: string;
-    changedAt: string;
-    changedBy: string;
-}
-
-/** order-lookup 등에서 필요한 축소된 타입 지원 */
-export type RecoveredOrder = Pick<Order, 'guest_order_code' | 'created_at' | 'total_amount' | 'status' | 'order_items'>;
 
 /** 배송지 정보 */
 export interface ShippingInfo {
@@ -52,23 +49,17 @@ export interface ShippingInfo {
     memo: string;
 }
 
-/** 주문 생성 시 입력받는 개별 상품 데이터 */
+/** 주문 요청 시 클라이언트가 보내는 상품 (가격은 서버에서 다시 계산) */
 export interface OrderItemInput {
     id: string;
-    title: string;
-    price: number;
-    quantity: number;
     selectedColor?: string;
     selectedSize?: string;
+    quantity: number;
 }
 
-/** 주문 생성 요청 Payload */
 export interface CreateOrderInput {
-    userId?: string;
     items: OrderItemInput[];
     shippingInfo: ShippingInfo;
-    depositorName: string;
-    totalAmount: number;
-    paymentMethod?: 'card' | 'bank_transfer';
-    paymentId?: string;
+    depositorName?: string;
+    paymentMethod: 'card' | 'bank_transfer';
 }

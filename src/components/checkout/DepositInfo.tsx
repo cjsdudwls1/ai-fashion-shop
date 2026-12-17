@@ -1,4 +1,7 @@
-import { ADMIN_BANK_INFO } from '@/lib/orderUtils';
+'use client';
+
+import { useShopSettings } from '@/hooks/useShopSettings';
+import { SHOP } from '@/lib/shop';
 
 interface DepositInfoProps {
     depositorName: string;
@@ -8,6 +11,7 @@ interface DepositInfoProps {
 }
 
 export default function DepositInfo({ depositorName, setDepositorName, error, onBlur }: DepositInfoProps) {
+    const { settings } = useShopSettings();
     return (
         <section className="checkout-section">
             <h2 className="checkout-section-title">입금 정보</h2>
@@ -18,14 +22,14 @@ export default function DepositInfo({ depositorName, setDepositorName, error, on
                     아래 계좌로 입금해주세요
                 </p>
                 <p className="account-number">
-                    {ADMIN_BANK_INFO.bankName} {ADMIN_BANK_INFO.accountNumber}
+                    {settings.bankName} {settings.bankAccount}
                 </p>
                 <p className="account-holder">
-                    예금주: {ADMIN_BANK_INFO.accountHolder}
+                    예금주: {settings.bankHolder}
                 </p>
                 <p className="trust-msg">
-                    주문 완료 후 입금해주시면, 평균 10분 이내 확인됩니다.<br />
-                    또는 <strong className="text-[var(--text-primary)] font-bold">{process.env.NEXT_PUBLIC_CONTACT_PHONE || '010-7773-1342'}</strong>로 연락 후 구매하실 수 있습니다.
+                    주문 완료 후 입금해주시면 확인 후 발송해드립니다.<br />
+                    또는 <strong className="text-[var(--text-primary)] font-bold">{SHOP.phone}</strong>로 연락 후 구매하실 수 있습니다.
                 </p>
             </div>
 

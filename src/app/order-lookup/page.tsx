@@ -1,24 +1,27 @@
 "use client";
 
-import { useState, useEffect, useCallback } from 'react';
-import { supabase } from '@/lib/supabase';
-import { CreditCard, Check } from 'lucide-react';
-import { getStatusInfo, ADMIN_BANK_INFO } from '@/lib/orderUtils';
+import { useState, useEffect } from 'react';
+import { CreditCard, Check, Truck } from 'lucide-react';
+import { getStatusInfo, trackingUrl } from '@/lib/orderUtils';
 import toast from 'react-hot-toast';
-import { Order, RecoveredOrder } from '@/types/order';
+import { Order } from '@/types/order';
+import { useShopSettings } from '@/hooks/useShopSettings';
+
+type RecoveredOrder = { guest_order_code: string; created_at: string; total_amount: number; status: string; order_name: string | null };
 
 export default function OrderLookupPage() {
     const [orderCode, setOrderCode] = useState('');
     const [phone, setPhone] = useState('');
+    const { settings } = useShopSettings();
 
+    // 주문완료 페이지에서 넘어온 경우 자동 조회
     useEffect(() => {
-        if (typeof window !== 'undefined') {
-            const params = new URLSearchParams(window.location.search);
-            const codeParam = params.get('code');
-            const phoneParam = params.get('phone');
-            if (codeParam) setOrderCode(codeParam);
-            if (phoneParam) setPhone(phoneParam);
-        }
+        const params = new URLSearchParams(window.location.search);
+        const codeParam = params.get('code');
+        const phoneParam = params.get('phone');
+        if (codeParam) setOrderCode(codeParam);
+        if (phoneParam) setPhone(phoneParam);
+        if (codeParam && phoneParam) lookup(codeParam, phoneParam);
     }, []);
     const [loading, setLoading] = useState(false);
     const [order, setOrder] = useState<Order | null>(null);
@@ -32,43 +35,33 @@ export default function OrderLookupPage() {
     const [recoveredOrders, setRecoveredOrders] = useState<RecoveredOrder[]>([]);
     const [forgotError, setForgotError] = useState('');
 
-    const handleLookup = async (e: React.FormEvent) => {
-        e.preventDefault();
+    const lookup = async (code: string, ph: string) => {
         setLoading(true);
         setNotFound(false);
         setOrder(null);
-
-        if (!orderCode.trim() || !phone.trim()) {
-            toast.error('주문 코드와 전화번호를 모두 입력해주세요.');
-            setLoading(false);
-            return;
-        }
-
         try {
-            const { data, error } = await supabase
-                .from('orders')
-                .select(`
-                    id, status, total_amount, 
-                    shipping_name, shipping_phone, shipping_address, shipping_memo,
-                    guest_order_code, created_at,
-                    order_items (
-                        id, product_id, product_title, quantity, price_at_purchase, item_option
-                    )
-                `)
-                .eq('guest_order_code', orderCode.trim().toUpperCase())
-                .eq('shipping_phone', phone.trim())
-                .single();
-
-            if (error || !data) {
-                setNotFound(true);
-            } else {
-                setOrder(data as Order);
-            }
+            const res = await fetch('/api/orders/lookup', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code: code.trim(), phone: ph.trim() }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.order) setNotFound(true);
+            else setOrder(data.order as Order);
         } catch {
             setNotFound(true);
         } finally {
             setLoading(false);
         }
+    };
+
+    const handleLookup = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!orderCode.trim() || !phone.trim()) {
+            toast.error('주문 코드와 전화번호를 모두 입력해주세요.');
+            return;
+        }
+        lookup(orderCode, phone);
     };
 
     const handleForgotLookup = async (e: React.FormEvent) => {
@@ -84,23 +77,16 @@ export default function OrderLookupPage() {
         }
 
         try {
-            const { data, error } = await supabase
-                .from('orders')
-                .select(`
-                    guest_order_code, created_at, total_amount, status,
-                    order_items (
-                        product_title, quantity, price_at_purchase
-                    )
-                `)
-                .eq('shipping_name', forgotName.trim())
-                .eq('shipping_phone', forgotPhone.trim())
-                .is('user_id', null)
-                .order('created_at', { ascending: false });
-
-            if (error || !data || data.length === 0) {
+            const res = await fetch('/api/orders/find', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: forgotName.trim(), phone: forgotPhone.trim() }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.orders || data.orders.length === 0) {
                 setForgotError('일치하는 비회원 주문 기록을 찾을 수 없습니다.');
             } else {
-                setRecoveredOrders(data as RecoveredOrder[]);
+                setRecoveredOrders(data.orders as RecoveredOrder[]);
             }
         } catch {
             setForgotError('조회 중 오류가 발생했습니다.');
@@ -220,13 +206,7 @@ export default function OrderLookupPage() {
                                             </p>
 
                                             <div className="mb-4 flex flex-col gap-1">
-                                                {ro.order_items?.map((item: any, idx: number) => (
-                                                    <p key={idx} className="text-sm text-gray-700 dark:text-gray-300 font-medium truncate flex items-center gap-1.5">
-                                                        <span className="w-1 h-1 bg-gray-300 dark:bg-gray-600 rounded-full inline-block"></span>
-                                                        {item.product_title}
-                                                        <span className="text-gray-400 dark:text-gray-500 text-xs text-opacity-80 ml-0.5">({item.quantity}개)</span>
-                                                    </p>
-                                                ))}
+                                                <p className="text-sm text-gray-700 dark:text-gray-300 font-medium truncate">{ro.order_name || '주문 상품'}</p>
                                             </div>
 
                                             <div className="flex justify-between items-center pt-3 border-t border-gray-100 dark:border-gray-800">
@@ -272,7 +252,7 @@ export default function OrderLookupPage() {
                 {order && (
                     <div className="mt-8 animate-fade-in-down w-full max-w-2xl mx-auto" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
                         {/* 입금 안내 정보 창 (입금 대기 중이거나 주문 확인 중일 때 표시) */}
-                        {(order.status === 'pending_payment' || order.status === 'payment_confirming') && (
+                        {order.status === 'payment_confirming' && (
                             <div className="bg-gray-50 dark:bg-[#1A1A1A] border border-gray-200 dark:border-gray-700 p-6 sm:p-8 rounded-2xl">
                                 <div className="flex items-center gap-2 mb-4">
                                     <div className="w-8 h-8 rounded-lg bg-[var(--primary-color)]/10 flex items-center justify-center flex-shrink-0">
@@ -284,15 +264,15 @@ export default function OrderLookupPage() {
                                 <div className="bg-white dark:bg-[#121212] p-5 rounded-xl border border-gray-100 dark:border-gray-800" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                                     <div className="flex justify-between items-center">
                                         <span className="text-gray-400 dark:text-gray-500 font-medium text-sm">입금 은행</span>
-                                        <span className="font-bold text-gray-900 dark:text-white text-sm">{ADMIN_BANK_INFO.bankName}</span>
+                                        <span className="font-bold text-gray-900 dark:text-white text-sm">{settings.bankName}</span>
                                     </div>
                                     <div className="flex justify-between items-center">
                                         <span className="text-gray-400 dark:text-gray-500 font-medium text-sm">계좌 번호</span>
-                                        <span className="font-bold text-gray-900 dark:text-white text-sm tracking-wider">{ADMIN_BANK_INFO.accountNumber}</span>
+                                        <span className="font-bold text-gray-900 dark:text-white text-sm tracking-wider">{settings.bankAccount}</span>
                                     </div>
                                     <div className="flex justify-between items-center">
                                         <span className="text-gray-400 dark:text-gray-500 font-medium text-sm">예금주</span>
-                                        <span className="font-bold text-gray-900 dark:text-white text-sm">{ADMIN_BANK_INFO.accountHolder}</span>
+                                        <span className="font-bold text-gray-900 dark:text-white text-sm">{settings.bankHolder}</span>
                                     </div>
                                     <div className="flex justify-between items-center pt-4 mt-1 border-t border-gray-100 dark:border-gray-800">
                                         <span className="text-gray-500 dark:text-gray-400 font-medium text-sm">입금하실 금액</span>
@@ -315,6 +295,22 @@ export default function OrderLookupPage() {
                                     고객님의 입금 내역 및 주문을 <span className="font-bold">관리자가 정상적으로 확인</span>하였습니다.<br />
                                     현재 상품을 꼼꼼히 준비 중이며, 준비가 완료되는 대로 빠르게 배송해 드리겠습니다.
                                 </p>
+                            </div>
+                        )}
+
+                        {/* 배송 조회 */}
+                        {(order.status === 'shipped' || order.status === 'delivered') && order.tracking_number && (
+                            <div className="bg-indigo-50 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-900/50 p-6 rounded-2xl flex flex-wrap items-center justify-between gap-3">
+                                <div className="flex items-center gap-3">
+                                    <Truck className="w-6 h-6 text-indigo-600" />
+                                    <div>
+                                        <p className="font-bold text-gray-900 dark:text-white">{order.tracking_company}</p>
+                                        <p className="text-sm text-gray-600 dark:text-gray-300 tracking-wider">{order.tracking_number}</p>
+                                    </div>
+                                </div>
+                                {trackingUrl(order.tracking_company, order.tracking_number) && (
+                                    <a href={trackingUrl(order.tracking_company, order.tracking_number)!} target="_blank" rel="noreferrer" className="px-4 py-2 bg-indigo-600 text-white rounded-lg font-bold text-sm">배송 조회</a>
+                                )}
                             </div>
                         )}
 
