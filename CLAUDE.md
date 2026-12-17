@@ -1,7 +1,8 @@
-# AI Fashion Shop - 프로젝트 지침
+# 패션 쇼핑몰 (MODIC) - 프로젝트 지침
 
 ## 프로젝트 개요
-AI 기반 패션 쇼핑몰 웹 애플리케이션
+일반 패션 쇼핑몰 웹 애플리케이션 (AI 기능 제거됨). 운영자(비개발자)가 `/admin`에서 상품 등록·재고·주문을 관리한다.
+운영 방법/초기 세팅은 `docs/운영가이드.md` 참고.
 
 ## 기술 스택
 - **프레임워크**: Next.js 16.1.6 (App Router)
@@ -10,8 +11,7 @@ AI 기반 패션 쇼핑몰 웹 애플리케이션
 - **패키지 매니저**: npm
 - **UI**: React 19 + Tailwind CSS 4 + Zustand 5
 - **DB**: Supabase (PostgreSQL)
-- **AI**: Google Generative AI (Gemini, Imagen 3, Veo 2)
-- **이미지 호스팅**: Cloudinary
+- **이미지 저장**: Supabase Storage (`product-images` 버킷, 예전 상품은 Cloudinary URL 그대로 표시)
 - **결제**: PortOne (PG)
 - **배포**: Netlify (SSR)
 - **인증**: Supabase Auth + Naver OAuth
@@ -40,11 +40,11 @@ npm run dev
 ├── src/
 │   ├── app/                    # Next.js App Router
 │   │   ├── api/                # API 엔드포인트 (서버 사이드)
-│   │   │   ├── admin/          # 관리자 API
-│   │   │   ├── orders/         # 주문 API
-│   │   │   ├── portone-webhook/# PG 결제 웹훅
-│   │   │   ├── products/       # 상품 API
-│   │   │   └── sync/           # 비디오 동기화 API
+│   │   │   ├── admin/          # 관리자 API (상품/재고/주문/설정/업로드, requireAdmin)
+│   │   │   ├── orders/         # 주문 생성/비회원 조회
+│   │   │   ├── payments/       # 포트원 결제 검증/취소/웹훅
+│   │   │   ├── cart/           # 장바구니 검증
+│   │   │   └── shop-settings/  # 배송비·계좌 등 공개 설정
 │   │   ├── admin/              # 관리자 대시보드 페이지
 │   │   ├── auth/               # 인증 콜백
 │   │   ├── cart/               # 장바구니
@@ -58,7 +58,9 @@ npm run dev
 │   ├── store/                  # Zustand 상태 관리
 │   ├── types/                  # TypeScript 타입 정의
 │   └── styles/                 # CSS
-├── supabase/migrations/        # DB 마이그레이션 SQL
+├── supabase/setup.sql          # DB 전체 세팅 SQL (여러 번 실행해도 안전)
+├── supabase/migrations/        # 과거 마이그레이션 (참고용)
+├── docs/운영가이드.md           # 초기 세팅 + 일상 운영 방법
 ├── setup.sh                    # VM 환경 자동 세팅 스크립트
 ├── .env.example                # 환경변수 템플릿
 └── CLAUDE.md                   # 이 파일
@@ -69,8 +71,6 @@ npm run dev
 | 서비스 | 용도 | 환경변수 접두사 |
 |--------|------|----------------|
 | Supabase | DB + Auth | `NEXT_PUBLIC_SUPABASE_*`, `SUPABASE_*` |
-| Google Vertex AI | AI 이미지/비디오 생성 | `GOOGLE_*` |
-| Cloudinary | 이미지 CDN/업로드 | `CLOUDINARY_*`, `NEXT_PUBLIC_CLOUDINARY_*` |
 | PortOne | PG 결제 | `NEXT_PUBLIC_PORTONE_*`, `PORTONE_*` |
 | Telegram | 주문 알림 | `TELEGRAM_*` |
 | Naver | 소셜 로그인 | `NAVER_*` |
@@ -82,6 +82,12 @@ npm run dev
 - `NEXT_PUBLIC_*` 접두사: 클라이언트에서 접근 가능
 - 나머지: 서버 사이드 전용 (API Route, Server Component에서만 사용)
 - `.env.local`은 git에 커밋하지 않음
+
+### 주문/재고 규칙
+- 가격·배송비는 항상 서버에서 재계산 (클라이언트 값 신뢰 금지)
+- 재고 차감/복구는 DB 함수 `create_order`, `cancel_order`, `set_variant_stock` 으로만 (원자적 처리)
+- 재고는 `products.variants` (jsonb: [{color,size,stock}])
+- 주문 상태: pending_payment → paid → shipped → delivered / payment_confirming(무통장) / cancelled
 
 ### 배포
 - Netlify에 배포됨

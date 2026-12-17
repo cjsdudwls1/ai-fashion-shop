@@ -15,7 +15,7 @@ BLUE='\033[0;34m'
 NC='\033[0m' # No Color
 
 echo -e "${BLUE}========================================${NC}"
-echo -e "${BLUE} AI Fashion Shop - 환경 세팅 시작${NC}"
+echo -e "${BLUE} Fashion Shop - 환경 세팅 시작${NC}"
 echo -e "${BLUE}========================================${NC}"
 echo ""
 
@@ -79,13 +79,8 @@ if [ -f "$ENV_FILE" ]; then
         "NEXT_PUBLIC_SUPABASE_URL"
         "NEXT_PUBLIC_SUPABASE_ANON_KEY"
         "SUPABASE_SERVICE_ROLE_KEY"
-        "GOOGLE_CLOUD_PROJECT"
-        "GOOGLE_CLIENT_EMAIL"
-        "GOOGLE_PRIVATE_KEY"
-        "CLOUDINARY_API_KEY"
-        "CLOUDINARY_API_SECRET"
-        "NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME"
         "NEXT_PUBLIC_PORTONE_STORE_ID"
+        "NEXT_PUBLIC_PORTONE_CHANNEL_KEY"
         "PORTONE_API_SECRET"
     )
 

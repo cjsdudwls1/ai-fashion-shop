@@ -28,8 +28,8 @@ export default function LoginPage() {
                         <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-400">Perfect Style</span>
                     </h2>
                     <p className="text-xl text-gray-400 leading-relaxed font-light">
-                        AI가 제안하는 나만의 패션 큐레이션.<br />
-                        당신의 취향을 분석하여 가장 완벽한 스타일을 찾아드립니다.
+                        매일 입고 싶은 옷을 합리적인 가격으로.<br />
+                        회원가입하고 주문 내역을 편하게 확인하세요.
                     </p>
                 </div>
             </div>
@@ -51,7 +51,7 @@ export default function LoginPage() {
                             {isLogin ? '로그인' : '회원가입'}
                         </h1>
                         <p className="text-gray-500 dark:text-gray-400 font-medium tracking-wide">
-                            {isLogin ? 'AI 패션샵에 오신 것을 환영해요.' : '간단한 정보를 입력하고 시작하세요.'}
+                            {isLogin ? '다시 오신 것을 환영해요.' : '간단한 정보를 입력하고 시작하세요.'}
                         </p>
                     </div>
 

@@ -1,6 +1,6 @@
 // Supabase 클라이언트 공통 유틸리티
 // DNS IPv4 우회 + 재시도 로직이 포함된 customFetch를 한 곳에서 관리한다.
-// productStore.ts와 supabaseAdmin.ts에서 중복되던 코드를 통합.
+// Supabase 클라이언트들이 공통으로 사용.
 
 // Node.js 환경에서 가끔 발생하는 Supabase 도메인 DNS (IPv6) 해석 실패 버그 우회
 if (typeof process !== 'undefined' && process.release && process.release.name === 'node') {

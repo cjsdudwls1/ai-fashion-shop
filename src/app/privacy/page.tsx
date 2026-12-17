@@ -1,8 +1,8 @@
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
-  title: '개인정보처리방침 | AI 패션샵',
-  description: 'AI 패션샵의 개인정보처리방침입니다.',
+  title: '개인정보처리방침',
+  description: '개인정보처리방침입니다.',
 }
 
 export default function PrivacyPage() {
@@ -16,7 +16,7 @@ export default function PrivacyPage() {
 
         <section>
           <p>
-            AI 패션샵(이하 &quot;회사&quot;)은 개인정보보호법 등 관련 법령에 따라 이용자의 개인정보를 보호하고
+            모딕(MODIC)(이하 &quot;회사&quot;)은 개인정보보호법 등 관련 법령에 따라 이용자의 개인정보를 보호하고
             이와 관련한 고충을 신속하고 원활하게 처리할 수 있도록 다음과 같이 개인정보처리방침을 수립·공개합니다.
           </p>
         </section>
@@ -56,7 +56,7 @@ export default function PrivacyPage() {
             <li><strong>상품 주문 및 배송</strong>: 주문 상품 배송, 배송지 확인, 교환/반품 처리</li>
             <li><strong>결제 처리</strong>: 상품 대금 결제, 환불 처리</li>
             <li><strong>고객 상담</strong>: 불만 처리, 공지사항 전달, 분쟁 조정을 위한 기록 보존</li>
-            <li><strong>서비스 개선</strong>: AI 기반 상품 추천, 맞춤형 서비스 제공, 통계 분석</li>
+            <li><strong>서비스 개선</strong>: 맞춤형 서비스 제공, 통계 분석</li>
           </ol>
         </section>
 

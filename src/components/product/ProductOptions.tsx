@@ -1,117 +1,74 @@
 'use client';
 
-import { Product } from '@/lib/types';
+import type { Variant } from '@/lib/types';
+import { colorsOf, findVariant, sizesOf } from '@/lib/productUtils';
 
-interface ProductOptionsProps {
-    product: Product;
+interface Props {
+    variants: Variant[];
     selectedColor: string;
-    setSelectedColor: (color: string) => void;
+    setSelectedColor: (c: string) => void;
     selectedSize: string;
-    setSelectedSize: (size: string) => void;
+    setSelectedSize: (s: string) => void;
     quantity: number;
-    setQuantity: (quantity: number) => void;
+    setQuantity: (q: number) => void;
     maxStock: number;
 }
 
-export function ProductOptions({
-    product,
-    selectedColor,
-    setSelectedColor,
-    selectedSize,
-    setSelectedSize,
-    quantity,
-    setQuantity,
-    maxStock,
-}: ProductOptionsProps) {
+const optBtn = (selected: boolean, disabled: boolean) => `
+    min-w-[64px] px-4 py-3 border text-[13px] font-medium transition-colors relative
+    ${selected ? 'border-[var(--text-primary)] bg-[var(--text-primary)] text-[var(--bg-dark)]' : 'border-[var(--border-color)] text-[var(--text-primary)] hover:border-[var(--text-primary)]'}
+    ${disabled ? 'opacity-35 cursor-not-allowed line-through' : ''}`;
+
+export function ProductOptions({ variants, selectedColor, setSelectedColor, selectedSize, setSelectedSize, quantity, setQuantity, maxStock }: Props) {
+    const colors = colorsOf(variants);
+    const sizes = sizesOf(variants);
+    const colorStock = (c: string) => variants.filter(v => v.color === c).reduce((s, v) => s + v.stock, 0);
+
     return (
-        <div className="space-y-8">
-            {/* 색상/옵션 선택 */}
-            {product.colors.length > 0 && (
+        <div className="space-y-7">
+            {colors.length > 0 && (
                 <div>
-                    <div className="flex justify-between mb-4">
-                        <span className="text-[11px] font-bold tracking-widest uppercase text-[var(--text-primary)]">
-                            {product.sizes.length === 0 ? 'OPTION' : 'COLOR'}
-                        </span>
-                        <span className="text-[11px] tracking-widest uppercase text-[var(--text-secondary)]">{selectedColor}</span>
-                    </div>
-                    <div className="flex flex-wrap gap-3">
-                        {product.colors.map((c) => (
-                            <button
-                                key={c.color}
-                                onClick={() => setSelectedColor(c.color)}
-                                disabled={c.quantity <= 0}
-                                className={`
-                                    min-w-[80px] px-4 py-3 border text-[11px] font-bold tracking-[0.15em] uppercase transition-all duration-300
-                                    ${selectedColor === c.color
-                                        ? 'border-[var(--text-primary)] bg-[var(--text-primary)] text-[var(--bg-dark)] shadow-md'
-                                        : 'border-[var(--border-color)] text-[var(--text-primary)] hover:border-[var(--text-primary)]'}
-                                    ${c.quantity <= 0 ? 'opacity-40 cursor-not-allowed' : 'active:scale-[0.98]'}
-                                `}
-                            >
-                                {c.color}
-                            </button>
-                        ))}
+                    <p className="text-[12px] font-bold tracking-widest text-[var(--text-primary)] mb-3">색상 <span className="font-normal text-[var(--text-secondary)] ml-2">{selectedColor}</span></p>
+                    <div className="flex flex-wrap gap-2">
+                        {colors.map(c => {
+                            const out = colorStock(c) <= 0;
+                            return (
+                                <button key={c} disabled={out} onClick={() => setSelectedColor(c)} className={optBtn(selectedColor === c, out)}>
+                                    {c}{out && ' (품절)'}
+                                </button>
+                            );
+                        })}
                     </div>
                 </div>
             )}
 
-            {/* 사이즈 선택 */}
-            {product.sizes.length > 0 && (
+            {sizes.length > 0 && (
                 <div>
-                    <div className="flex justify-between mb-4">
-                        <span className="text-[11px] font-bold tracking-widest uppercase text-[var(--text-primary)]">SIZE</span>
-                        <span className="text-[11px] tracking-widest text-[var(--text-secondary)] uppercase">{selectedSize}</span>
-                    </div>
-                    <div className="grid grid-cols-4 gap-3">
-                        {product.sizes.map((s) => (
-                            <button
-                                key={s.size}
-                                onClick={() => setSelectedSize(s.size)}
-                                disabled={s.quantity <= 0}
-                                className={`
-                                    py-3 border text-[11px] font-bold tracking-[0.15em] uppercase transition-all duration-300 relative overflow-hidden
-                                    ${selectedSize === s.size
-                                        ? 'border-[var(--text-primary)] bg-[var(--text-primary)] text-[var(--bg-dark)] shadow-md'
-                                        : 'border-[var(--border-color)] text-[var(--text-primary)] hover:border-[var(--text-primary)]'}
-                                    ${s.quantity <= 0 ? 'opacity-40 cursor-not-allowed bg-[var(--bg-elevated)]' : 'active:scale-[0.98]'}
-                                `}
-                            >
-                                {s.size}
-                                {s.quantity <= 0 && (
-                                    <span className="absolute inset-0 flex items-center justify-center bg-black/5 backdrop-blur-[1px]">
-                                        <div className="absolute w-[120%] h-[1px] bg-black/40 rotate-12" />
-                                    </span>
-                                )}
-                            </button>
-                        ))}
+                    <p className="text-[12px] font-bold tracking-widest text-[var(--text-primary)] mb-3">사이즈 <span className="font-normal text-[var(--text-secondary)] ml-2">{selectedSize}</span></p>
+                    <div className="flex flex-wrap gap-2">
+                        {sizes.map(s => {
+                            const v = findVariant(variants, colors.length ? selectedColor : '', s);
+                            const out = !v || v.stock <= 0;
+                            return (
+                                <button key={s} disabled={out} onClick={() => setSelectedSize(s)} className={optBtn(selectedSize === s, out)}>
+                                    {s}
+                                </button>
+                            );
+                        })}
                     </div>
                 </div>
             )}
 
-            {/* 수량 선택 */}
-            <div className="w-32">
-                <label className="block text-[11px] font-bold tracking-widest uppercase text-[var(--text-primary)] mb-4">QUANTITY</label>
-                <div className="flex items-center border border-[var(--border-color)]">
-                    <button
-                        className="w-12 h-12 flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-                        onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                        disabled={quantity <= 1}
-                    >
-                        -
-                    </button>
-                    <input
-                        type="text"
-                        readOnly
-                        value={quantity}
-                        className="w-12 text-center text-[13px] font-medium outline-none bg-transparent text-[var(--text-primary)]"
-                    />
-                    <button
-                        className="w-10 h-10 flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-                        onClick={() => setQuantity(Math.min(maxStock, quantity + 1))}
-                        disabled={quantity >= maxStock}
-                    >
-                        +
-                    </button>
+            <div>
+                <p className="text-[12px] font-bold tracking-widest text-[var(--text-primary)] mb-3">수량</p>
+                <div className="flex items-center gap-4">
+                    <div className="flex items-center border border-[var(--border-color)]">
+                        <button className="w-12 h-12 text-lg disabled:opacity-30" onClick={() => setQuantity(Math.max(1, quantity - 1))} disabled={quantity <= 1}>−</button>
+                        <span className="w-12 text-center text-[15px] font-medium">{quantity}</span>
+                        <button className="w-12 h-12 text-lg disabled:opacity-30" onClick={() => setQuantity(Math.min(maxStock, quantity + 1))} disabled={quantity >= maxStock}>+</button>
+                    </div>
+                    {maxStock > 0 && maxStock <= 5 && <span className="text-[13px] text-red-600 font-medium">남은 수량 {maxStock}개</span>}
+                    {maxStock <= 0 && <span className="text-[13px] text-red-600 font-medium">선택한 옵션은 품절입니다</span>}
                 </div>
             </div>
         </div>

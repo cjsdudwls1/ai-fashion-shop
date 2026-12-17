@@ -3,7 +3,8 @@
 import React from 'react';
 import { Loader2 } from 'lucide-react';
 import { CartItem } from '@/store/cartStore';
-import { getShippingFee, FREE_SHIPPING_THRESHOLD } from '@/lib/orderUtils';
+import { useShopSettings } from '@/hooks/useShopSettings';
+import { calcShippingFee } from '@/lib/shipping';
 
 interface OrderSummaryProps {
     items: CartItem[];
@@ -28,7 +29,8 @@ export default function OrderSummary({
     footerText = '위 주문 내용을 확인하였으며 결제에 동의합니다.',
     titleText = '주문 요약'
 }: OrderSummaryProps) {
-    const shippingFee = getShippingFee(totalPrice);
+    const { settings } = useShopSettings();
+    const shippingFee = calcShippingFee(totalPrice, settings);
     const finalPrice = totalPrice + shippingFee;
     return (
         <section className="order-summary-card">
@@ -97,9 +99,9 @@ export default function OrderSummary({
                         <span className="font-medium">{shippingFee.toLocaleString()}원</span>
                     )}
                 </div>
-                {shippingFee > 0 && (
+                {shippingFee > 0 && settings.freeShippingThreshold > 0 && (
                     <p className="text-[12px] text-[var(--text-muted)] mb-4 -mt-2">
-                        {FREE_SHIPPING_THRESHOLD.toLocaleString()}원 이상 구매 시 배송비 무료
+                        {settings.freeShippingThreshold.toLocaleString()}원 이상 구매 시 배송비 무료
                     </p>
                 )}
                 <div className="border-t border-[var(--border-color)] pt-4 flex justify-between items-center">

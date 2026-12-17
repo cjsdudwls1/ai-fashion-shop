@@ -1,8 +1,8 @@
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
-  title: '이용약관 | AI 패션샵',
-  description: 'AI 패션샵 서비스 이용약관입니다.',
+  title: '이용약관',
+  description: '서비스 이용약관입니다.',
 }
 
 export default function TermsPage() {
@@ -17,7 +17,7 @@ export default function TermsPage() {
         <section>
           <h2 style={{ fontSize: 18, fontWeight: 600, marginBottom: 12, color: 'var(--text-primary)' }}>제1조 (목적)</h2>
           <p>
-            본 약관은 AI 패션샵(이하 &quot;회사&quot;)이 운영하는 인터넷 쇼핑몰 서비스(이하 &quot;서비스&quot;)의
+            본 약관은 모딕(MODIC)(이하 &quot;회사&quot;)이 운영하는 인터넷 쇼핑몰 서비스(이하 &quot;서비스&quot;)의
             이용조건 및 절차에 관한 사항과 기타 필요한 사항을 규정함을 목적으로 합니다.
           </p>
         </section>
@@ -46,7 +46,6 @@ export default function TermsPage() {
           <p>회사는 다음과 같은 서비스를 제공합니다.</p>
           <ol style={{ paddingLeft: 20, marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
             <li>의류 및 패션 상품 판매 서비스</li>
-            <li>AI 기반 상품 추천 및 아바타 소개 서비스</li>
             <li>주문, 결제, 배송 관련 서비스</li>
             <li>고객 상담 및 A/S 서비스</li>
             <li>기타 회사가 정하는 서비스</li>

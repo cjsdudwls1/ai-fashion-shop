@@ -1,5 +1,5 @@
-// 주문 상태 관련 유틸리티
-// DB에는 영어 키를 저장하고, UI에서는 한글 라벨로 매핑한다.
+// 주문 상태 관련 유틸리티 (클라이언트·서버 공용)
+// DB에는 영어 키를 저장하고, 화면에는 한글 라벨로 보여준다.
 
 export type OrderStatus =
     | 'pending_payment'
@@ -9,12 +9,9 @@ export type OrderStatus =
     | 'delivered'
     | 'cancelled';
 
-// [2026-03-06] 그룹 F: 주문 상태 값 상수 배열
-// 사유: orders/[id]/route.ts 등에서 하드코딩된 validStatuses 배열 제거
-// 근거: .docs/refactoring-group-f-shared-utils.md L-7
 export const ORDER_STATUSES: OrderStatus[] = [
-    'pending_payment', 'payment_confirming', 'paid', 'shipped', 'delivered', 'cancelled'
-] as const as unknown as OrderStatus[];
+    'pending_payment', 'payment_confirming', 'paid', 'shipped', 'delivered', 'cancelled',
+];
 
 export interface StatusInfo {
     label: string;
@@ -24,34 +21,34 @@ export interface StatusInfo {
 
 export const ORDER_STATUS_MAP: Record<OrderStatus, StatusInfo> = {
     pending_payment: {
-        label: '입금 대기',
-        color: 'bg-orange-100 text-orange-600 dark:bg-orange-500/20 dark:text-orange-400',
-        description: '주문 제출 직후, 입금 전 상태',
+        label: '결제 진행중',
+        color: 'bg-gray-100 text-gray-600 dark:bg-gray-500/20 dark:text-gray-300',
+        description: '카드 결제창이 열린 상태 (30분 내 미결제 시 자동 취소)',
     },
     payment_confirming: {
-        label: '주문확인중',
-        color: 'bg-sky-100 text-sky-600 dark:bg-sky-500/20 dark:text-sky-400',
-        description: '고객이 입금 완료 후 주문 완료 버튼을 눌렀을 때',
+        label: '입금 대기',
+        color: 'bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-400',
+        description: '무통장입금 주문. 통장에 입금되었는지 확인 후 [입금 확인]을 눌러주세요.',
     },
     paid: {
-        label: '결제 완료',
+        label: '결제 완료 · 발송 대기',
         color: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
-        description: '관리자가 입금을 확인한 후',
+        description: '결제 완료. 상품을 포장해 발송하고 송장번호를 입력해주세요.',
     },
     shipped: {
-        label: '배송 중',
+        label: '배송중',
         color: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400',
-        description: '상품 발송 후',
+        description: '택배 발송 완료',
     },
     delivered: {
         label: '배송 완료',
         color: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
-        description: '배송 완료 후',
+        description: '고객에게 배송 완료',
     },
     cancelled: {
-        label: '주문 취소',
+        label: '취소됨',
         color: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
-        description: '주문 취소 시',
+        description: '주문 취소 (재고 자동 복구됨)',
     },
 };
 
@@ -65,26 +62,31 @@ export function getStatusInfo(status: string): StatusInfo {
     );
 }
 
-// [2026-03-06] 그룹 G: 계좌 정보 환경변수 전환
-// 사유: 민감 정보를 소스코드에서 분리하여 Git 이력에서 노출 방지
-// 근거: .docs/refactoring-group-g-security.md L-11
-export const ADMIN_BANK_INFO = {
-    bankName: process.env.ADMIN_BANK_NAME || '농협',
-    accountNumber: process.env.ADMIN_BANK_ACCOUNT || '',
-    accountHolder: process.env.ADMIN_BANK_HOLDER || '',
+export const PAYMENT_METHOD_LABEL: Record<string, string> = {
+    card: '카드결제',
+    bank_transfer: '무통장입금',
 };
 
-// 배송비 정책
-export const SHIPPING_FEE = 3000; // 기본 배송비
-export const FREE_SHIPPING_THRESHOLD = 30000; // 무료 배송 기준 금액
+// 택배사 목록 (배송조회 링크용)
+export const COURIERS: { name: string; trackUrl: (no: string) => string }[] = [
+    { name: 'CJ대한통운', trackUrl: no => `https://trace.cjlogistics.com/next/tracking.html?wblNo=${no}` },
+    { name: '우체국택배', trackUrl: no => `https://service.epost.go.kr/trace.RetrieveDomRigiTraceList.comm?sid1=${no}` },
+    { name: '한진택배', trackUrl: no => `https://www.hanjin.com/kor/CMS/DeliveryMgr/WaybillResult.do?mCode=MN038&schLang=KR&wblnumText2=${no}` },
+    { name: '롯데택배', trackUrl: no => `https://www.lotteglogis.com/home/reservation/tracking/linkView?InvNo=${no}` },
+    { name: '로젠택배', trackUrl: no => `https://www.ilogen.com/web/personal/trace/${no}` },
+    { name: '경동택배', trackUrl: no => `https://kdexp.com/service/delivery/etc/delivery.do?barcode=${no}` },
+    { name: '편의점택배(GS)', trackUrl: no => `https://www.cvsnet.co.kr/invoice/tracking.do?invoice_no=${no}` },
+];
 
-export function getShippingFee(totalProductPrice: number): number {
-    return totalProductPrice >= FREE_SHIPPING_THRESHOLD ? 0 : SHIPPING_FEE;
+export function trackingUrl(company?: string | null, no?: string | null): string | null {
+    if (!company || !no) return null;
+    const c = COURIERS.find(c => c.name === company);
+    return c ? c.trackUrl(encodeURIComponent(no.replace(/[^0-9A-Za-z]/g, ''))) : null;
 }
 
-// 주문번호 생성 (8자리 영숫자) - 암호학적으로 안전한 Web Crypto API 사용
+// 주문번호 생성 (8자리 영숫자, 혼동되는 0/O/1/I 제외) - Web Crypto 사용
 export function generateOrderCode(): string {
-    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     const array = new Uint32Array(8);
     crypto.getRandomValues(array);
     let result = '';
@@ -93,3 +95,6 @@ export function generateOrderCode(): string {
     }
     return result;
 }
+
+/** 전화번호에서 숫자만 */
+export const digitsOnly = (s: string) => (s || '').replace(/\D/g, '');

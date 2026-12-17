@@ -1,46 +1,42 @@
 'use client';
 
 import { ChevronDown } from 'lucide-react';
-import { Product } from '@/lib/types';
-import { FREE_SHIPPING_THRESHOLD } from '@/lib/orderUtils';
+import type { Product } from '@/lib/types';
+import { GENDER_LABEL, categoryLabel } from '@/lib/constants';
+import { useShopSettings } from '@/hooks/useShopSettings';
 
-interface ProductAccordionProps {
-    product: Product;
+export function ProductAccordion({ product }: { product: Product }) {
+    const { settings } = useShopSettings();
+    return (
+        <div className="mt-12 border-t border-[var(--border-color)]">
+            <Section title="상품 정보" defaultOpen>
+                {product.description && <p className="whitespace-pre-line leading-7 mb-4 text-[var(--text-primary)]">{product.description}</p>}
+                <ul className="space-y-1">
+                    <li>분류: {categoryLabel(product.category)}</li>
+                    <li>대상: {GENDER_LABEL[product.gender] || '남녀공용'}</li>
+                    {product.fabric && <li>소재: {product.fabric}</li>}
+                </ul>
+            </Section>
+            <Section title="배송 / 교환 / 반품">
+                <ul className="space-y-2">
+                    <li>배송비 {settings.shippingFee.toLocaleString()}원{settings.freeShippingThreshold > 0 && ` (${settings.freeShippingThreshold.toLocaleString()}원 이상 구매 시 무료)`}</li>
+                    <li>결제 확인 후 영업일 기준 1~3일 내 발송됩니다.</li>
+                    <li>상품 수령 후 7일 이내 교환/반품 가능 (미착용, 택 제거 전 상태)</li>
+                    <li>단순 변심에 의한 반품 시 왕복 배송비는 고객 부담입니다.</li>
+                </ul>
+            </Section>
+        </div>
+    );
 }
 
-export function ProductAccordion({ product }: ProductAccordionProps) {
+function Section({ title, children, defaultOpen }: { title: string; children: React.ReactNode; defaultOpen?: boolean }) {
     return (
-        <div className="mt-20 space-y-8 border-t border-[var(--border-color)] pt-10">
-            <details className="group">
-                <summary className="flex cursor-pointer items-center justify-between text-[11px] font-bold tracking-widest uppercase text-[var(--text-primary)] list-none py-2 hover:opacity-70 transition-opacity">
-                    <span>DETAILS</span>
-                    <span className="transition-transform duration-300 group-open:rotate-180">
-                        <ChevronDown size={16} strokeWidth={1.5} />
-                    </span>
-                </summary>
-                <div className="group-open:animate-fadeIn mt-4 text-[var(--text-secondary)] space-y-3 text-[13px] leading-relaxed pb-4">
-                    <p>성별: <span className="capitalize text-[var(--text-primary)] font-medium">{product.gender === 'female' ? '여성' : product.gender === 'male' ? '남성' : '남녀공용'}</span></p>
-                    <p>등록일: {new Date(product.createdAt).toLocaleDateString()}</p>
-                    <p className="leading-7 mt-4">
-                        프리미엄 퀄리티의 {product.name}입니다. {product.fabric} 소재로 제작되어 최고의 편안함과 스타일을 제공합니다.
-                        {product.gender === 'female' ? '여성분들께' : product.gender === 'male' ? '남성분들께' : '모두에게'} 추천드립니다.
-                        AI 피팅 서비스로 미래의 패션 쇼핑을 경험해보세요.
-                    </p>
-                </div>
-            </details>
-
-            <details className="group border-t border-[var(--border-color)] pt-8">
-                <summary className="flex cursor-pointer items-center justify-between text-[11px] font-bold tracking-widest uppercase text-[var(--text-primary)] list-none py-2 hover:opacity-70 transition-opacity">
-                    <span>SHIPPING & RETURNS</span>
-                    <span className="transition-transform duration-300 group-open:rotate-180">
-                        <ChevronDown size={16} strokeWidth={1.5} />
-                    </span>
-                </summary>
-                <div className="group-open:animate-fadeIn mt-4 text-[var(--text-secondary)] space-y-3 text-[13px] leading-relaxed pb-4">
-                    <p>🚚 <span className="font-medium text-[var(--text-primary)] ml-1">무료 배송</span> ({FREE_SHIPPING_THRESHOLD.toLocaleString()}원 이상 구매 시)</p>
-                    <p className="mt-2">🔄 배송 완료 후 7일 이내 교환/반품 가능 (미착용 및 원본 포장 상태 필수)</p>
-                </div>
-            </details>
-        </div>
+        <details className="group border-b border-[var(--border-color)]" open={defaultOpen}>
+            <summary className="flex cursor-pointer items-center justify-between py-5 text-[13px] font-bold tracking-wider list-none">
+                {title}
+                <ChevronDown size={16} className="transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="pb-6 text-[13px] text-[var(--text-secondary)] leading-relaxed">{children}</div>
+        </details>
     );
 }

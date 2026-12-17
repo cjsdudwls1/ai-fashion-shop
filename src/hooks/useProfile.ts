@@ -83,31 +83,14 @@ export function useProfile(): UseProfileReturn {
     const fetchOrders = async (userId: string) => {
         const { data: ordersData, error } = await supabase
             .from('orders')
-            .select(`*, order_items ( id, product_id, product_title, quantity, price_at_purchase, item_option )`)
+            .select(`*, order_items ( id, product_id, product_title, product_image, quantity, price_at_purchase, item_option )`)
             .eq('user_id', userId)
             .order('created_at', { ascending: false });
 
         if (error) { console.error('Error fetching orders:', error); return; }
 
-        const allProductIds = new Set<string>();
-        (ordersData || []).forEach(order => {
-            order.order_items?.forEach((item: any) => {
-                if (item.product_id) allProductIds.add(item.product_id);
-            });
-        });
-
-        let imageMap: Record<string, string> = {};
-        if (allProductIds.size > 0) {
-            try {
-                const res = await fetch(`/api/products/images?ids=${Array.from(allProductIds).join(',')}`);
-                if (res.ok) imageMap = await res.json();
-            } catch (e) { console.error('Image fetch error:', e); }
-        }
-
-        const enrichedOrders = (ordersData || []).map(order => ({
-            ...order,
-            order_items: order.order_items?.map((item: any) => ({ ...item, product_image: imageMap[item.product_id] || null })),
-        }));
+        // 결제 진행중(미완료) 카드 주문은 숨김
+        const enrichedOrders = (ordersData || []).filter(o => o.status !== 'pending_payment');
         setOrders(enrichedOrders);
     };
 

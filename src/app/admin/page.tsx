@@ -1,140 +1,127 @@
 'use client';
 
-import { FormEvent } from 'react';
-import { useRouter } from 'next/navigation';
-import { ArrowLeft, AlertCircle } from 'lucide-react';
-import { useImageUpload } from '@/hooks/useImageUpload';
-import { useProductForm } from '@/hooks/useProductForm';
-import ImageUploader from '@/components/admin/ImageUploader';
-import StockManager from '@/components/admin/StockManager';
-import ProductForm from '@/components/admin/product-form';
+// 관리자 홈 (대시보드): 오늘 할 일 + 매출 + 재고 부족
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import Image from 'next/image';
+import { Wallet, Package, Truck, AlertTriangle, Plus, ChevronRight } from 'lucide-react';
+import { api, Card, Loading, PageTitle, btn } from '@/components/admin/ui';
+import { won, variantLabel } from '@/lib/productUtils';
 
-export default function AdminPage() {
-    const router = useRouter();
+interface Dashboard {
+    todaySales: number; todayOrders: number; monthSales: number;
+    waitingDeposit: number; toShip: number; shipping: number;
+    productCount: number; activeCount: number; soldOutCount: number;
+    lowStock: { productId: string; name: string; imageUrl: string; color: string; size: string; stock: number }[];
+    daily: { date: string; amount: number; count: number }[];
+}
 
-    // 커스텀 훅 호출
-    const imageUpload = useImageUpload();
-    const productForm = useProductForm();
+export default function AdminHome() {
+    const [d, setD] = useState<Dashboard | null>(null);
+    const [error, setError] = useState('');
 
-    // 제출 핸들러 (이미지 데이터를 폼 훅에 전달)
-    const onSubmit = (e: FormEvent) => {
-        productForm.handleSubmit(e, imageUpload.images);
-    };
+    useEffect(() => {
+        api<Dashboard>('/api/admin/dashboard').then(setD).catch(e => setError(e.message));
+    }, []);
+
+    if (error) return <Card className="p-6 text-red-600 text-lg">{error}</Card>;
+    if (!d) return <Loading />;
+
+    const max = Math.max(1, ...d.daily.map(x => x.amount));
 
     return (
-        <div className="section-padding" style={{ background: 'var(--bg-elevated)', minHeight: '100vh', paddingBottom: '120px' }}>
-            <div className="container-main pb-8" style={{ maxWidth: '1000px', width: '100%', padding: '0 20px' }}>
+        <div className="space-y-6">
+            <PageTitle title="오늘의 현황" desc="처리할 일부터 확인하세요." right={
+                <Link href="/admin/products/new" className={btn.primary}><Plus size={20} /> 상품 등록</Link>
+            } />
 
-                {/* 상단 액션 바 */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '32px' }}>
-                    <h1 className="text-3xl font-bold flex items-center gap-4 text-[var(--text-primary)]">
-                        <button onClick={() => router.back()} style={{ border: '1px solid var(--border-color)', padding: '8px', borderRadius: '8px', background: 'var(--bg-card)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }} className="hover:bg-[var(--bg-elevated)] transition-colors">
-                            <ArrowLeft size={20} />
-                        </button>
-                        상품 등록
-                    </h1>
-                </div>
-
-                {/* 에러 표시 */}
-                {productForm.error && (
-                    <div style={{
-                        padding: '16px', marginBottom: '32px', borderRadius: '12px',
-                        border: '1px solid #ef4444', backgroundColor: '#fef2f2', color: '#991b1b', fontSize: '18px',
-                        display: 'flex', alignItems: 'center', gap: '12px',
-                    }}>
-                        <AlertCircle size={20} />
-                        <div>
-                            <div style={{ fontWeight: 600 }}>제출 오류</div>
-                            <div>{productForm.error}</div>
-                        </div>
-                    </div>
-                )}
-
-                <div className="max-w-3xl mx-auto space-y-8">
-                    <div className="space-y-6">
-
-                        {/* 이미지 업로드 */}
-                        <ImageUploader
-                            images={imageUpload.images}
-                            isDragOver={imageUpload.isDragOver}
-                            fileInputRef={imageUpload.fileInputRef}
-                            handleRemoveImage={imageUpload.handleRemoveImage}
-                            handleSetMainImage={imageUpload.handleSetMainImage}
-                            handleFileChange={imageUpload.handleFileChange}
-                            handleDragOver={imageUpload.handleDragOver}
-                            handleDragLeave={imageUpload.handleDragLeave}
-                            handleDrop={imageUpload.handleDrop}
-                        />
-
-                        {/* 기본 정보 + 미디어 옵션 + 나레이션 */}
-                        <ProductForm
-                            formData={productForm.formData}
-                            mediaGenerationType={productForm.mediaGenerationType}
-                            videoModel={productForm.videoModel}
-                            narrationOption={productForm.narrationOption}
-                            customNarration={productForm.customNarration}
-                            narrationOptions={productForm.narrationOptions}
-                            handleInputChange={productForm.handleInputChange}
-                            handlePriceChange={productForm.handlePriceChange}
-                            setMediaGenerationType={productForm.setMediaGenerationType}
-                            setVideoModel={productForm.setVideoModel}
-                            setNarrationOption={productForm.setNarrationOption}
-                            setCustomNarration={productForm.setCustomNarration}
-                        />
-
-                        {/* 재고 관리 */}
-                        <StockManager
-                            stockList={productForm.stockList}
-                            selectedColor={productForm.selectedColor}
-                            selectedSize={productForm.selectedSize}
-                            quantity={productForm.quantity}
-                            setSelectedColor={productForm.setSelectedColor}
-                            setSelectedSize={productForm.setSelectedSize}
-                            setQuantity={productForm.setQuantity}
-                            handleAddStock={productForm.handleAddStock}
-                            handleRemoveStock={productForm.handleRemoveStock}
-                        />
-
-                    </div>
-
-                    {/* 하단 액션 버튼 */}
-                    <div className="admin-bottom-actions" style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '12px', marginTop: '40px' }}>
-                        <button
-                            type="button"
-                            onClick={() => router.back()}
-                            className="btn-secondary"
-                            style={{
-                                padding: '10px 16px',
-                                border: '1px solid var(--border-color)',
-                                background: 'var(--bg-card)',
-                                borderRadius: '8px',
-                                fontSize: '18px',
-                                fontWeight: 500,
-                                cursor: 'pointer',
-                            }}
-                        >
-                            취소
-                        </button>
-                        <button
-                            type="button"
-                            onClick={onSubmit}
-                            disabled={productForm.isSubmitting}
-                            className="btn-primary"
-                            style={{
-                                padding: '10px 24px',
-                                fontSize: '18px',
-                                borderRadius: '8px',
-                                minWidth: '100px',
-                                background: '#1a1a1a',
-                                color: '#fff',
-                                boxShadow: '0 4px 6px rgba(0,0,0,0.1)',
-                            }}
-                        >
-                            {productForm.isSubmitting ? '저장 중...' : '상품 저장'}
-                        </button>
-                    </div>
-                </div>
+            {/* 할 일 */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <TodoCard href="/admin/orders?status=payment_confirming" icon={<Wallet size={30} />} color="orange"
+                    title="입금 확인 필요" count={d.waitingDeposit} hint="통장 입금 확인 후 처리" />
+                <TodoCard href="/admin/orders?status=paid" icon={<Package size={30} />} color="blue"
+                    title="발송 대기" count={d.toShip} hint="포장 후 송장번호 입력" />
+                <TodoCard href="/admin/orders?status=shipped" icon={<Truck size={30} />} color="indigo"
+                    title="배송중" count={d.shipping} hint="도착하면 배송완료 처리" />
             </div>
+
+            {/* 매출 */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <Stat title="오늘 매출" value={won(d.todaySales)} sub={`${d.todayOrders}건`} />
+                <Stat title="이번 달 매출" value={won(d.monthSales)} />
+                <Stat title="판매중 상품" value={`${d.activeCount}개`} sub={`전체 ${d.productCount}개`} />
+                <Stat title="품절 상품" value={`${d.soldOutCount}개`} warn={d.soldOutCount > 0} />
+            </div>
+
+            <Card className="p-5 md:p-6">
+                <h2 className="text-xl font-extrabold mb-5">최근 7일 매출</h2>
+                <div className="flex items-end gap-2 md:gap-4 h-48">
+                    {d.daily.map(x => {
+                        const day = new Date(x.date).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric' });
+                        return (
+                            <div key={x.date} className="flex-1 flex flex-col items-center justify-end h-full gap-1">
+                                <span className="text-xs md:text-sm text-gray-600 font-semibold">{x.amount > 0 ? `${Math.round(x.amount / 1000).toLocaleString()}천` : ''}</span>
+                                <div className="w-full max-w-14 bg-blue-500 rounded-t-lg" style={{ height: `${Math.max(2, (x.amount / max) * 100)}%`, opacity: x.amount ? 1 : 0.2 }} />
+                                <span className="text-sm text-gray-500">{day}</span>
+                            </div>
+                        );
+                    })}
+                </div>
+            </Card>
+
+            <Card className="p-5 md:p-6">
+                <div className="flex items-center justify-between mb-4">
+                    <h2 className="text-xl font-extrabold flex items-center gap-2"><AlertTriangle className="text-amber-500" /> 재고 부족 (3개 이하)</h2>
+                    <Link href="/admin/inventory?low=1" className="text-blue-600 font-bold flex items-center">재고 관리 <ChevronRight size={20} /></Link>
+                </div>
+                {d.lowStock.length === 0 ? (
+                    <p className="text-gray-500 py-6 text-center">재고가 부족한 상품이 없습니다 👍</p>
+                ) : (
+                    <ul className="divide-y divide-gray-100">
+                        {d.lowStock.map(v => (
+                            <li key={`${v.productId}${v.color}${v.size}`} className="flex items-center gap-3 py-3">
+                                {v.imageUrl && <Image src={v.imageUrl} alt="" width={48} height={48} className="w-12 h-12 rounded-lg object-cover" />}
+                                <div className="flex-1 min-w-0">
+                                    <p className="font-bold truncate">{v.name}</p>
+                                    <p className="text-gray-500 text-sm">{variantLabel(v.color, v.size)}</p>
+                                </div>
+                                <span className={`text-lg font-extrabold ${v.stock === 0 ? 'text-red-600' : 'text-amber-600'}`}>
+                                    {v.stock === 0 ? '품절' : `${v.stock}개`}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </Card>
         </div>
+    );
+}
+
+const COLORS: Record<string, string> = {
+    orange: 'bg-orange-50 text-orange-600 border-orange-200',
+    blue: 'bg-blue-50 text-blue-600 border-blue-200',
+    indigo: 'bg-indigo-50 text-indigo-600 border-indigo-200',
+};
+
+function TodoCard({ href, icon, title, count, hint, color }: { href: string; icon: React.ReactNode; title: string; count: number; hint: string; color: string }) {
+    return (
+        <Link href={href} className={`block rounded-2xl border-2 p-5 transition-transform active:scale-[0.98] ${count > 0 ? COLORS[color] : 'bg-white border-gray-200 text-gray-400'}`}>
+            <div className="flex items-center justify-between">
+                {icon}
+                <span className="text-4xl font-black">{count}<span className="text-xl ml-1">건</span></span>
+            </div>
+            <p className="text-xl font-extrabold mt-3 text-gray-900">{title}</p>
+            <p className="text-sm text-gray-500 mt-1">{hint}</p>
+        </Link>
+    );
+}
+
+function Stat({ title, value, sub, warn }: { title: string; value: string; sub?: string; warn?: boolean }) {
+    return (
+        <Card className="p-5">
+            <p className="text-gray-500 font-semibold">{title}</p>
+            <p className={`text-2xl md:text-3xl font-black mt-1 ${warn ? 'text-red-600' : ''}`}>{value}</p>
+            {sub && <p className="text-sm text-gray-400 mt-1">{sub}</p>}
+        </Card>
     );
 }
