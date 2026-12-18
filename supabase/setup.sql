@@ -138,6 +138,17 @@ begin
   end loop;
 end $$;
 
+-- 예전 운영 DB 는 products.id 가 text('prod_<uuid>') 이고 기본값이 없음
+-- → 관리자 새 상품 등록이 막히지 않도록 같은 형식의 기본값을 넣어 준다 (uuid 컬럼이면 건드리지 않음)
+do $$
+begin
+  if exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'products' and column_name = 'id'
+               and data_type = 'text' and column_default is null) then
+    alter table public.products alter column id set default ('prod_' || gen_random_uuid()::text);
+  end if;
+end $$;
+
 -- 기존 colors / sizes 재고 → variants 로 1회 변환
 do $$
 begin
@@ -215,7 +226,7 @@ create index if not exists orders_created_at_idx on public.orders(created_at des
 create table if not exists public.order_items (
   id uuid primary key default gen_random_uuid(),
   order_id uuid not null references public.orders(id) on delete cascade,
-  product_id uuid,
+  product_id text,
   product_title text,
   quantity integer not null default 1,
   price_at_purchase integer not null default 0,
@@ -248,7 +259,7 @@ create policy "Users read own order items" on public.order_items
 -- ---------------------------------------------------------------------
 create table if not exists public.stock_logs (
   id bigint generated always as identity primary key,
-  product_id uuid,
+  product_id text,
   product_name text,
   color text,
   size text,
@@ -260,6 +271,19 @@ create table if not exists public.stock_logs (
   created_at timestamptz not null default now()
 );
 create index if not exists stock_logs_created_idx on public.stock_logs(created_at desc);
+
+-- 상품 ID 는 uuid 와 'prod_<uuid>'(예전 상품) 가 섞여 있으므로 product_id 는 text 로 통일
+-- (uuid → text 변환은 값이 그대로 보존됨, 기존 주문 데이터 안전)
+do $$
+declare r record;
+begin
+  for r in select table_name from information_schema.columns
+           where table_schema = 'public' and table_name in ('order_items', 'stock_logs')
+             and column_name = 'product_id' and data_type = 'uuid'
+  loop
+    execute format('alter table public.%I alter column product_id type text using product_id::text', r.table_name);
+  end loop;
+end $$;
 alter table public.stock_logs enable row level security;
 
 -- ---------------------------------------------------------------------
@@ -333,7 +357,7 @@ begin
 
     select variants, name into v_variants, v_name
     from products
-    where id = (item->>'product_id')::uuid and deleted_at is null and is_active
+    where id::text = item->>'product_id' and deleted_at is null and is_active
     for update;
     if not found then
       raise exception '판매 중이 아닌 상품이 있습니다: %', item->>'product_title';
@@ -356,17 +380,17 @@ begin
 
     v_variants := jsonb_set(v_variants, array[v_idx::text, 'stock'], to_jsonb(v_stock - v_qty));
     update products set variants = v_variants, updated_at = now()
-    where id = (item->>'product_id')::uuid;
+    where id::text = item->>'product_id';
 
     insert into order_items (order_id, product_id, product_title, product_image, quantity, price_at_purchase, item_option)
     values (
-      v_order_id, (item->>'product_id')::uuid, item->>'product_title', item->>'product_image',
+      v_order_id, item->>'product_id', item->>'product_title', item->>'product_image',
       v_qty, (item->>'price')::int,
       jsonb_build_object('color', nullif(item->>'color',''), 'size', nullif(item->>'size',''))
     );
 
     insert into stock_logs (product_id, product_name, color, size, change, stock_after, reason, order_id)
-    values ((item->>'product_id')::uuid, v_name, item->>'color', item->>'size', -v_qty, v_stock - v_qty, 'order', v_order_id);
+    values (item->>'product_id', v_name, item->>'color', item->>'size', -v_qty, v_stock - v_qty, 'order', v_order_id);
   end loop;
 
   return jsonb_build_object('order_id', v_order_id);
@@ -400,7 +424,7 @@ begin
 
   if not v_order.stock_restored then
     for it in select * from order_items where order_id = p_order_id loop
-      select variants, name into v_variants, v_name from products where id = it.product_id for update;
+      select variants, name into v_variants, v_name from products where id::text = it.product_id::text for update;
       if found then
         select (ord - 1)::int into v_idx
         from jsonb_array_elements(v_variants) with ordinality as e(val, ord)
@@ -410,9 +434,9 @@ begin
         if v_idx is not null then
           v_stock := coalesce((v_variants->v_idx->>'stock')::int, 0) + it.quantity;
           v_variants := jsonb_set(v_variants, array[v_idx::text, 'stock'], to_jsonb(v_stock));
-          update products set variants = v_variants, updated_at = now() where id = it.product_id;
+          update products set variants = v_variants, updated_at = now() where id::text = it.product_id::text;
           insert into stock_logs (product_id, product_name, color, size, change, stock_after, reason, order_id)
-          values (it.product_id, v_name, it.item_option->>'color', it.item_option->>'size', it.quantity, v_stock, 'cancel', p_order_id);
+          values (it.product_id::text, v_name, it.item_option->>'color', it.item_option->>'size', it.quantity, v_stock, 'cancel', p_order_id);
         end if;
       end if;
       v_idx := null;
@@ -431,8 +455,9 @@ $$;
 -- ---------------------------------------------------------------------
 -- 9. 재고 수량 직접 설정 (관리자 재고관리 화면)
 -- ---------------------------------------------------------------------
+drop function if exists public.set_variant_stock(uuid, text, text, int, text);
 create or replace function public.set_variant_stock(
-  p_product_id uuid, p_color text, p_size text, p_stock int, p_memo text default null)
+  p_product_id text, p_color text, p_size text, p_stock int, p_memo text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -447,7 +472,7 @@ begin
   if p_stock < 0 then
     raise exception '재고는 0 이상이어야 합니다.';
   end if;
-  select variants, name into v_variants, v_name from products where id = p_product_id for update;
+  select variants, name into v_variants, v_name from products where id::text = p_product_id for update;
   if not found then
     raise exception '상품을 찾을 수 없습니다.';
   end if;
@@ -464,7 +489,7 @@ begin
     return jsonb_build_object('success', true, 'stock', p_stock);
   end if;
   v_variants := jsonb_set(v_variants, array[v_idx::text, 'stock'], to_jsonb(p_stock));
-  update products set variants = v_variants, updated_at = now() where id = p_product_id;
+  update products set variants = v_variants, updated_at = now() where id::text = p_product_id;
   insert into stock_logs (product_id, product_name, color, size, change, stock_after, reason, memo)
   values (p_product_id, v_name, p_color, p_size, p_stock - v_old, p_stock, 'adjust', p_memo);
   return jsonb_build_object('success', true, 'stock', p_stock);
@@ -474,7 +499,18 @@ $$;
 -- 위 함수들은 서버(service role)에서만 호출하도록 일반 사용자 실행권한 회수
 revoke execute on function public.create_order(jsonb, jsonb) from public, anon, authenticated;
 revoke execute on function public.cancel_order(uuid, text) from public, anon, authenticated;
-revoke execute on function public.set_variant_stock(uuid, text, text, int, text) from public, anon, authenticated;
+revoke execute on function public.set_variant_stock(text, text, text, int, text) from public, anon, authenticated;
+
+-- 예전 버전에 남아 있는 complete_order 함수(현재 코드에서 안 씀): 일반 사용자 실행권한 회수
+do $$
+declare r record;
+begin
+  for r in select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname = 'public' and p.proname = 'complete_order'
+  loop
+    execute format('revoke execute on function %s from public, anon, authenticated', r.sig);
+  end loop;
+end $$;
 drop function if exists public.deduct_stock(jsonb);
 
 -- =====================================================================

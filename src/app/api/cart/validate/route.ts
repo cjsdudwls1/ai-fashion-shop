@@ -1,7 +1,7 @@
 // POST: 장바구니 상품의 최신 가격/재고/판매여부 확인
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
-import { findVariant } from '@/lib/productUtils';
+import { findVariant, isProductId } from '@/lib/productUtils';
 import type { Variant } from '@/lib/types';
 import { safeApi } from '@/lib/server/api';
 
@@ -12,7 +12,7 @@ export async function POST(req: NextRequest) {
         const { items } = (await req.json()) as { items: Item[] };
         if (!Array.isArray(items)) return NextResponse.json({ error: 'Invalid items' }, { status: 400 });
 
-        const ids = [...new Set(items.map(i => i.id))].filter(id => /^[0-9a-f-]{36}$/i.test(id));
+        const ids = [...new Set(items.map(i => i.id))].filter(isProductId);
         const { data } = ids.length
             ? await supabaseAdmin.from('products').select('id, name, price, image_url, variants, is_active, deleted_at').in('id', ids)
             : { data: [] };
