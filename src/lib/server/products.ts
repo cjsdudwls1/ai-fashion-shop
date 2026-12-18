@@ -1,6 +1,7 @@
 // 상품 조회/변환 (서버 전용: service role 클라이언트 사용)
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import type { Product, Variant, ProductImage, Gender } from '@/lib/types';
+import { isProductId } from '@/lib/productUtils';
 
 export const PRODUCT_COLUMNS =
   'id, name, description, price, original_price, category, gender, fabric, image_url, gallery_images, variants, is_active, created_at, updated_at';
@@ -80,7 +81,7 @@ export async function getAllProductsForAdmin(): Promise<Product[]> {
 
 /** 단건 조회. includeHidden=false 면 숨김 상품은 undefined */
 export async function getProductById(id: string, includeHidden = false): Promise<Product | undefined> {
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return undefined;
+  if (!isProductId(id)) return undefined;
   const { data, error } = await supabaseAdmin
     .from('products')
     .select(PRODUCT_COLUMNS)
