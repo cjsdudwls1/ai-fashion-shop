@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Image from 'next/image';
 import toast from 'react-hot-toast';
 import { Search, Phone, Copy, ChevronDown, ChevronUp, Loader2, RefreshCw } from 'lucide-react';
-import { api, Card, Loading, PageTitle, StatusBadge, btn, input, formatDate } from '@/components/admin/ui';
+import { api, Card, Loading, PageTitle, StatusBadge, btn, input, formatDate, tabGrid, useAutoRefresh } from '@/components/admin/ui';
 import { ask } from '@/components/admin/Dialog';
 import { COURIERS, PAYMENT_METHOD_LABEL, trackingUrl, getStatusInfo } from '@/lib/orderUtils';
 import { variantLabel, won } from '@/lib/productUtils';
@@ -38,6 +38,7 @@ function Orders() {
 
     const [reload, setReload] = useState(0);
     const load = () => setReload(n => n + 1);
+    useAutoRefresh(load);
 
     useEffect(() => {
         let alive = true;
@@ -53,11 +54,11 @@ function Orders() {
                 <button onClick={load} className={btn.outline}><RefreshCw size={18} />새로고침</button>
             } />
 
-            <div className="flex gap-2 overflow-x-auto pb-2 mb-4 -mx-1 px-1">
+            <div className={`${tabGrid} mb-4`}>
                 {/* '환불 필요'는 해당 주문이 있을 때만 표시 */}
                 {TABS.filter(([k]) => k !== 'refund' || counts.refund || status === 'refund').map(([k, l]) => (
                     <button key={k} onClick={() => { setOrders(null); router.push(`/admin/orders?status=${k}`); }}
-                        className={`px-4 py-3 rounded-xl font-bold whitespace-nowrap border-2 ${status === k ? 'bg-gray-900 text-white border-gray-900' : 'bg-white border-gray-200 text-gray-600'}`}>
+                        className={`px-2 md:px-4 py-3 rounded-xl font-bold whitespace-nowrap border-2 flex items-center justify-center ${status === k ? 'bg-gray-900 text-white border-gray-900' : 'bg-white border-gray-200 text-gray-600'}`}>
                         {l}{k !== 'all' && counts[k] ? <span className={`ml-1.5 px-2 py-0.5 rounded-full text-sm ${status === k ? 'bg-white text-gray-900' : 'bg-red-500 text-white'}`}>{counts[k]}</span> : null}
                     </button>
                 ))}
@@ -65,7 +66,7 @@ function Orders() {
 
             <form className="relative mb-5" onSubmit={e => { e.preventDefault(); setSearch(q); }}>
                 <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input className={`${input} pl-12`} placeholder="주문번호 / 이름 / 전화번호 / 입금자명 검색 후 Enter" value={q} onChange={e => setQ(e.target.value)} />
+                <input type="search" enterKeyHint="search" className={`${input} pl-12`} placeholder="이름·전화번호 검색" value={q} onChange={e => setQ(e.target.value)} />
             </form>
 
             {!orders ? <Loading /> : orders.length === 0 ? (
@@ -168,7 +169,9 @@ function OrderCard({ order: o, open, onToggle, onChanged }: { order: Order; open
                         <StatusBadge status={o.status} />
                         <span className="text-sm text-gray-500">{formatDate(o.created_at)}</span>
                     </div>
-                    <p className="font-extrabold text-lg truncate">{o.shipping_name} · {won(o.total_amount)}</p>
+                    {/* 이름과 금액을 나눠서 금액이 잘리지 않게 */}
+                    <p className="font-extrabold text-lg truncate">{o.shipping_name}</p>
+                    <p className="font-extrabold text-lg text-blue-700">{won(o.total_amount)}</p>
                     <p className="text-gray-500 truncate">{o.order_name || items.map(i => i.product_title).join(', ')}</p>
                 </div>
                 {open ? <ChevronUp className="shrink-0" /> : <ChevronDown className="shrink-0" />}
@@ -182,10 +185,10 @@ function OrderCard({ order: o, open, onToggle, onChanged }: { order: Order; open
                             <div key={it.id} className="flex items-center gap-3 bg-white rounded-xl p-3 border border-gray-100">
                                 {it.product_image && <Image src={it.product_image} alt="" width={48} height={60} className="w-12 h-15 rounded-lg object-cover" />}
                                 <div className="flex-1 min-w-0">
-                                    <p className="font-bold">{it.product_title}</p>
-                                    <p className="text-blue-700 font-bold">{variantLabel(it.item_option?.color, it.item_option?.size)} · {it.quantity}개</p>
+                                    <p className="font-bold break-keep">{it.product_title}</p>
+                                    <p className="text-blue-700 font-bold text-lg">{variantLabel(it.item_option?.color, it.item_option?.size)} · {it.quantity}개</p>
+                                    <p className="text-gray-600">{won(it.price_at_purchase * it.quantity)}</p>
                                 </div>
-                                <span className="font-bold whitespace-nowrap">{won(it.price_at_purchase * it.quantity)}</span>
                             </div>
                         ))}
                     </div>

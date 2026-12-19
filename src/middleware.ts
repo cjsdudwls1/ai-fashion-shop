@@ -95,10 +95,11 @@ export const config = {
          * - _next/static (static files)
          * - _next/image (image optimization files)
          * - favicon.ico (favicon file)
+         * - modic-admin* (관리자 홈 화면 앱 아이콘/manifest)
          * - login (login page)
          * - auth (auth callback)
          * - api (API routes)
          */
-        '/((?!_next/static|_next/image|favicon.ico|login|auth|api|checkout|order-lookup|cart|products|terms|privacy|refund|$).*)',
+        '/((?!_next/static|_next/image|favicon.ico|modic-admin|login|auth|api|checkout|order-lookup|cart|products|terms|privacy|refund|$).*)',
     ],
 }

@@ -111,8 +111,16 @@ export async function createOrder(input: CreateOrderInput, userId: string | null
     return { orderId: data.order_id, orderCode, totalAmount, orderName, paymentId };
 }
 
+/** 텔레그램 알림에 붙일 관리자 화면 링크 (휴대폰에서 누르면 바로 해당 주문 목록) */
+function adminLink(status: string, label: string): string {
+    const base = (process.env.NEXT_PUBLIC_SITE_URL || process.env.URL || '').replace(/\/$/, '');
+    return base ? `\n\n👉 <a href="${base}/admin/orders?status=${status}">${label}</a>` : '';
+}
+
 function notifyNewOrder(o: { orderCode: string; totalAmount: number; method: string; who: string; items: string }) {
-    const msg = `🛍 <b>새 주문</b> (${o.method})\n주문번호: ${o.orderCode}\n주문자: ${escapeHtml(o.who)}\n금액: ${o.totalAmount.toLocaleString()}원\n상품:\n${escapeHtml(o.items)}`;
+    const isBank = o.method.includes('무통장');
+    const msg = `🛍 <b>새 주문</b> (${o.method})\n주문번호: ${o.orderCode}\n주문자: ${escapeHtml(o.who)}\n금액: ${o.totalAmount.toLocaleString()}원\n상품:\n${escapeHtml(o.items)}`
+        + adminLink(isBank ? 'payment_confirming' : 'paid', isBank ? '입금 확인하러 가기' : '발송 처리하러 가기');
     sendTelegramNotification(msg).catch(err => console.error('telegram', err));
 }
 
@@ -314,7 +322,8 @@ export async function customerCancelOrder(
             : wasPaid ? '카드 환불 완료' : '입금 전 취소 (환불 없음)',
         '재고는 자동으로 복구됐습니다.',
     ];
-    sendTelegramNotification(lines.join('\n')).catch(err => console.error('telegram', err));
+    const link = needsManualRefund ? adminLink('refund', '환불 처리하러 가기') : adminLink('cancelled', '취소 주문 보기');
+    sendTelegramNotification(lines.join('\n') + link).catch(err => console.error('telegram', err));
     return { refunded, needsManualRefund };
 }
 

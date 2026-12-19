@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Wallet, Package, Truck, AlertTriangle, Plus, ChevronRight } from 'lucide-react';
-import { api, Card, Loading, PageTitle, btn } from '@/components/admin/ui';
+import { api, Card, Loading, PageTitle, btn, useAutoRefresh } from '@/components/admin/ui';
 import { won, variantLabel } from '@/lib/productUtils';
 
 interface Dashboard {
@@ -20,9 +20,9 @@ export default function AdminHome() {
     const [d, setD] = useState<Dashboard | null>(null);
     const [error, setError] = useState('');
 
-    useEffect(() => {
-        api<Dashboard>('/api/admin/dashboard').then(setD).catch(e => setError(e.message));
-    }, []);
+    const load = () => api<Dashboard>('/api/admin/dashboard').then(d => { setD(d); setError(''); }).catch(e => setError(e.message));
+    useEffect(() => { load(); }, []);
+    useAutoRefresh(load);
 
     if (error) return <Card className="p-6 text-red-600 text-lg">{error}</Card>;
     if (!d) return <Loading />;
@@ -40,7 +40,7 @@ export default function AdminHome() {
                 <Link href="/admin/orders?status=refund" className="flex items-center gap-4 rounded-2xl border-2 border-red-300 bg-red-50 p-5 active:scale-[0.99]">
                     <AlertTriangle size={30} className="text-red-600 shrink-0" />
                     <div className="flex-1">
-                        <p className="text-xl font-extrabold text-red-700">환불해야 할 주문 {d.refundCount}건</p>
+                        <p className="text-xl font-extrabold text-red-700">환불할 주문 {d.refundCount}건</p>
                         <p className="text-red-700/80">취소된 주문입니다. 눌러서 고객에게 돈을 돌려주세요.</p>
                     </div>
                     <ChevronRight className="text-red-600" />

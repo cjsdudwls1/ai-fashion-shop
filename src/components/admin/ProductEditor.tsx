@@ -9,7 +9,7 @@ import Link from 'next/link';
 import imageCompression from 'browser-image-compression';
 import toast from 'react-hot-toast';
 import { ArrowLeft, ImagePlus, Loader2, Star, ChevronLeft, ChevronRight, X, Plus } from 'lucide-react';
-import { api, Card, Loading, btn, input, label } from '@/components/admin/ui';
+import { api, Card, Loading, btn, input, label, bottomBar } from '@/components/admin/ui';
 import { useUnsavedGuard } from '@/components/admin/useUnsavedGuard';
 import { CATEGORY_GROUPS, CATEGORIES, COMMON_COLORS, COMMON_SIZES } from '@/lib/constants';
 import { variantKey, won } from '@/lib/productUtils';
@@ -79,7 +79,7 @@ export default function ProductEditor({ productId }: { productId?: string }) {
     }, [loading, initialSnap, snap]);
     const [saved, setSaved] = useState(false);
     const dirty = !saved && !loading && (initialSnap === '' ? snap !== emptySnap : initialSnap !== null && snap !== initialSnap);
-    useUnsavedGuard(dirty || uploading > 0);
+    const { leaveTo } = useUnsavedGuard(dirty || uploading > 0);
 
     // 색상×사이즈 조합 목록
     const rows = useMemo(() => {
@@ -160,7 +160,7 @@ export default function ProductEditor({ productId }: { productId?: string }) {
                 toast.success('상품을 등록했습니다');
             }
             setSaved(true);
-            router.push('/admin/products');
+            leaveTo('/admin/products');
             router.refresh();
         } catch (e) {
             toast.error((e as Error).message);
@@ -192,16 +192,16 @@ export default function ProductEditor({ productId }: { productId?: string }) {
                                 <div className="relative aspect-[3/4]">
                                     <Image src={img.url} alt="" fill sizes="200px" className="object-cover" />
                                     {i === 0 && <span className="absolute top-2 left-2 bg-blue-600 text-white text-sm font-bold px-2 py-1 rounded-lg">대표</span>}
-                                    <button type="button" onClick={() => removeImage(i)} className="absolute top-2 right-2 bg-black/60 text-white rounded-full p-1.5" aria-label="삭제"><X size={18} /></button>
+                                    <button type="button" onClick={() => removeImage(i)} className="absolute top-2 right-2 bg-black/70 text-white rounded-full p-2.5" aria-label="사진 삭제"><X size={22} /></button>
                                 </div>
                                 <div className="p-2 space-y-2">
                                     <div className="flex gap-1">
-                                        <button type="button" onClick={() => moveImage(i, -1)} disabled={i === 0} className="flex-1 py-2 rounded-lg border border-gray-200 bg-white disabled:opacity-30" aria-label="앞으로"><ChevronLeft size={18} className="mx-auto" /></button>
-                                        {i !== 0 && <button type="button" onClick={() => makeMain(i)} className="flex-[2] py-2 rounded-lg border border-gray-200 bg-white text-sm font-bold flex items-center justify-center gap-1"><Star size={14} />대표로</button>}
-                                        <button type="button" onClick={() => moveImage(i, 1)} disabled={i === images.length - 1} className="flex-1 py-2 rounded-lg border border-gray-200 bg-white disabled:opacity-30" aria-label="뒤로"><ChevronRight size={18} className="mx-auto" /></button>
+                                        <button type="button" onClick={() => moveImage(i, -1)} disabled={i === 0} className="flex-1 py-3 rounded-lg border-2 border-gray-200 bg-white disabled:opacity-30" aria-label="앞으로"><ChevronLeft size={22} className="mx-auto" /></button>
+                                        {i !== 0 && <button type="button" onClick={() => makeMain(i)} className="flex-[2] py-3 rounded-lg border-2 border-gray-200 bg-white text-base font-bold flex items-center justify-center gap-1"><Star size={14} />대표로</button>}
+                                        <button type="button" onClick={() => moveImage(i, 1)} disabled={i === images.length - 1} className="flex-1 py-3 rounded-lg border-2 border-gray-200 bg-white disabled:opacity-30" aria-label="뒤로"><ChevronRight size={22} className="mx-auto" /></button>
                                     </div>
                                     {colors.length > 0 && (
-                                        <select value={img.color || ''} onChange={e => setImageColor(i, e.target.value)} className="w-full text-sm py-2 px-2 rounded-lg border border-gray-200 bg-white">
+                                        <select value={img.color || ''} onChange={e => setImageColor(i, e.target.value)} className="w-full text-base py-3 px-2 rounded-lg border-2 border-gray-200 bg-white">
                                             <option value="">색상 지정 안 함</option>
                                             {colors.map(c => <option key={c} value={c}>{c} 사진</option>)}
                                         </select>
@@ -353,10 +353,10 @@ export default function ProductEditor({ productId }: { productId?: string }) {
             </div>
 
             {/* 저장 버튼 (하단 고정) */}
-            <div className="fixed bottom-[72px] md:bottom-0 inset-x-0 md:left-56 z-30 bg-white/95 backdrop-blur border-t border-gray-200 p-3">
+            <div className={`${bottomBar} bg-white/95 backdrop-blur border-t border-gray-200 p-3`}>
                 <div className="max-w-6xl mx-auto flex gap-3 justify-end">
                     <Link href="/admin/products" className={btn.outline}>취소</Link>
-                    <button type="button" onClick={save} disabled={saving || uploading > 0} className={`${btn.primary} min-w-40 text-lg`}>
+                    <button type="button" onClick={save} disabled={saving || uploading > 0} className={`${btn.primary} flex-1 md:flex-none min-w-40 text-lg`}>
                         {saving ? <><Loader2 className="animate-spin" /> 저장 중...</> : isEdit ? '저장하기' : '상품 등록하기'}
                     </button>
                 </div>

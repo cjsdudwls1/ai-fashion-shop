@@ -2,10 +2,12 @@
 
 // 관리자용 큰 확인창 (브라우저 기본 confirm/prompt 대신)
 // - 글씨·버튼을 크게, 버튼에 "무엇을 하는지" 그대로 적는다 (예: [주문 취소하기] / [그만두기])
+// - 휴대폰 [뒤로가기]를 누르면 [그만두기]와 같이 창만 닫힌다 (화면은 그대로)
 // 사용법: const ok = await ask({ title: '삭제할까요?', confirmText: '삭제하기', danger: true });
 //        ok 가 null 이면 취소, 아니면 입력값 객체
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
+import { onBack, popSilently, pushEntry } from '@/components/admin/backButton';
 
 export interface AskField {
     name: string;
@@ -32,8 +34,12 @@ interface DialogState {
     opts: AskOptions | null;
     resolve: ((v: Values | null) => void) | null;
     open: (opts: AskOptions, resolve: (v: Values | null) => void) => void;
-    close: (v: Values | null) => void;
+    close: (v: Values | null, byBackButton?: boolean) => void;
 }
+
+// 창을 열 때 쌓은 '뒤로가기용 기록'이 아직 남아 있는지
+let entryPushed = false;
+let offBack: (() => void) | null = null;
 
 const useDialog = create<DialogState>((set, get) => ({
     opts: null,
@@ -41,10 +47,27 @@ const useDialog = create<DialogState>((set, get) => ({
     open: (opts, resolve) => {
         get().resolve?.(null); // 이전 창이 열려 있으면 취소 처리
         set({ opts, resolve });
+        if (!entryPushed) {
+            pushEntry();
+            entryPushed = true;
+            offBack = onBack(() => {
+                if (!get().opts) return false;
+                get().close(null, true);
+                return true;
+            });
+        }
     },
-    close: v => {
-        get().resolve?.(v);
+    close: async (v, byBackButton = false) => {
+        const resolve = get().resolve;
         set({ opts: null, resolve: null });
+        offBack?.();
+        offBack = null;
+        if (entryPushed) {
+            entryPushed = false;
+            // 버튼으로 닫았으면 쌓아둔 기록을 치운 뒤에 결과를 알려준다 (다음 동작과 꼬이지 않게)
+            if (!byBackButton) await popSilently();
+        }
+        resolve?.(v);
     },
 }));
 

@@ -49,7 +49,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                     </nav>
                 </aside>
 
-                <main className="flex-1 min-w-0 p-4 md:p-8 pb-28 md:pb-12 text-[17px]">
+                <main className="flex-1 min-w-0 p-4 md:p-8 pb-[calc(7rem+env(safe-area-inset-bottom,0px))] md:pb-12 text-[17px]">
                     <div className="max-w-6xl mx-auto">{children}</div>
                 </main>
             </div>
@@ -59,8 +59,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                 style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
                 {MENU.map(m => (
                     <Link key={m.path} href={m.path}
-                        className={`flex flex-col items-center justify-center py-2.5 text-[13px] font-bold ${isActive(m) ? 'text-blue-600' : 'text-gray-500'}`}>
-                        <m.icon size={26} />
+                        className={`h-[68px] flex flex-col items-center justify-center gap-0.5 text-[14px] font-bold ${isActive(m) ? 'text-blue-600 bg-blue-50' : 'text-gray-500'}`}>
+                        <m.icon size={26} strokeWidth={isActive(m) ? 2.5 : 2} />
                         {m.name}
                     </Link>
                 ))}

@@ -72,12 +72,12 @@ export default function AdminProductsPage() {
             <div className="flex flex-col md:flex-row gap-3 mb-5">
                 <div className="relative flex-1">
                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
-                    <input className={`${input} pl-12`} placeholder="상품명 검색" value={q} onChange={e => setQ(e.target.value)} />
+                    <input type="search" enterKeyHint="search" className={`${input} pl-12`} placeholder="상품명 검색" value={q} onChange={e => setQ(e.target.value)} />
                 </div>
-                <div className="flex gap-2 overflow-x-auto">
+                <div className="grid grid-cols-4 gap-2 md:flex">
                     {([['all', '전체'], ['active', '판매중'], ['hidden', '숨김'], ['soldout', '품절']] as [Filter, string][]).map(([k, l]) => (
                         <button key={k} onClick={() => setFilter(k)}
-                            className={`px-4 py-3 rounded-xl font-bold whitespace-nowrap border-2 ${filter === k ? 'bg-gray-900 text-white border-gray-900' : 'bg-white border-gray-200 text-gray-600'}`}>
+                            className={`px-1 md:px-4 py-3 rounded-xl font-bold whitespace-nowrap border-2 ${filter === k ? 'bg-gray-900 text-white border-gray-900' : 'bg-white border-gray-200 text-gray-600'}`}>
                             {l} {counts[k]}
                         </button>
                     ))}
