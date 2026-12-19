@@ -10,6 +10,7 @@ import imageCompression from 'browser-image-compression';
 import toast from 'react-hot-toast';
 import { ArrowLeft, ImagePlus, Loader2, Star, ChevronLeft, ChevronRight, X, Plus } from 'lucide-react';
 import { api, Card, Loading, btn, input, label } from '@/components/admin/ui';
+import { useUnsavedGuard } from '@/components/admin/useUnsavedGuard';
 import { CATEGORY_GROUPS, CATEGORIES, COMMON_COLORS, COMMON_SIZES } from '@/lib/constants';
 import { variantKey, won } from '@/lib/productUtils';
 import type { Product, ProductImage, Variant } from '@/lib/types';
@@ -42,6 +43,10 @@ export default function ProductEditor({ productId }: { productId?: string }) {
     const [customSize, setCustomSize] = useState('');
     const [bulk, setBulk] = useState('');
     const fileRef = useRef<HTMLInputElement>(null);
+    // 수정 화면을 열었을 때의 재고 (저장 시 그 사이 들어온 주문 재고를 덮어쓰지 않도록 서버에 같이 보냄)
+    const [baseVariants, setBaseVariants] = useState<Variant[]>([]);
+    // 처음 상태 (저장 안 하고 나갈 때 경고용)
+    const [initialSnap, setInitialSnap] = useState<string | null>(isEdit ? null : '');
 
     // 수정 모드: 기존 상품 불러오기
     useEffect(() => {
@@ -57,12 +62,24 @@ export default function ProductEditor({ productId }: { productId?: string }) {
                 setColors([...new Set(p.variants.map(v => v.color).filter(Boolean))]);
                 setSizes([...new Set(p.variants.map(v => v.size).filter(Boolean))]);
                 setStock(Object.fromEntries(p.variants.map(v => [variantKey(v.color, v.size), String(v.stock)])));
+                setBaseVariants(p.variants);
+                setInitialSnap(null); // 아래 effect 에서 불러온 값으로 기록
             })
             .catch(e => toast.error(e.message))
             .finally(() => setLoading(false));
     }, [productId]);
 
     const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm(f => ({ ...f, [k]: v }));
+
+    // 저장 안 하고 나갈 때 경고
+    const snap = JSON.stringify({ form, images, colors, sizes, stock });
+    const emptySnap = useMemo(() => JSON.stringify({ form: EMPTY, images: [], colors: [], sizes: [], stock: {} }), []);
+    useEffect(() => {
+        if (!loading && initialSnap === null) setInitialSnap(snap);
+    }, [loading, initialSnap, snap]);
+    const [saved, setSaved] = useState(false);
+    const dirty = !saved && !loading && (initialSnap === '' ? snap !== emptySnap : initialSnap !== null && snap !== initialSnap);
+    useUnsavedGuard(dirty || uploading > 0);
 
     // 색상×사이즈 조합 목록
     const rows = useMemo(() => {
@@ -131,6 +148,7 @@ export default function ProductEditor({ productId }: { productId?: string }) {
             originalPrice: form.originalPrice ? Number(form.originalPrice) : null,
             images,
             variants,
+            baseVariants,
         };
         setSaving(true);
         try {
@@ -141,6 +159,7 @@ export default function ProductEditor({ productId }: { productId?: string }) {
                 await api('/api/admin/products', { method: 'POST', body: JSON.stringify(body) });
                 toast.success('상품을 등록했습니다');
             }
+            setSaved(true);
             router.push('/admin/products');
             router.refresh();
         } catch (e) {

@@ -8,6 +8,7 @@ import Link from 'next/link';
 import toast from 'react-hot-toast';
 import { Search, Loader2, History, Boxes } from 'lucide-react';
 import { api, Card, Loading, PageTitle, btn, input, formatDate } from '@/components/admin/ui';
+import { useUnsavedGuard } from '@/components/admin/useUnsavedGuard';
 import type { Product } from '@/lib/types';
 import { totalStock, variantKey, variantLabel } from '@/lib/productUtils';
 
@@ -49,15 +50,18 @@ function Inventory() {
     }), [products, q, lowOnly]);
 
     const changes = useMemo(() => {
-        const out: { productId: string; color: string; size: string; stock: number }[] = [];
+        // base: 화면을 열었을 때 보던 재고 (그 사이 주문이 들어오면 서버가 바꾼 만큼만 반영)
+        const out: { productId: string; color: string; size: string; stock: number; base: number }[] = [];
         for (const p of products || []) {
             for (const v of p.variants) {
                 const e = edits[keyOf(p.id, v.color, v.size)];
-                if (e !== undefined && e !== '' && Number(e) !== v.stock) out.push({ productId: p.id, color: v.color, size: v.size, stock: Number(e) });
+                if (e !== undefined && e !== '' && Number(e) !== v.stock) out.push({ productId: p.id, color: v.color, size: v.size, stock: Number(e), base: v.stock });
             }
         }
         return out;
     }, [edits, products]);
+
+    useUnsavedGuard(changes.length > 0, `재고 ${changes.length}건을 고쳤는데 아직 [저장]을 안 누르셨습니다.\n이대로 나가면 고친 숫자가 사라집니다.`);
 
     const save = async () => {
         if (changes.length === 0) return;

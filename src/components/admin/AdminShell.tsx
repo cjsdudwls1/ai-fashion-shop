@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Home, Shirt, Boxes, ClipboardList, Settings, Store, type LucideIcon } from 'lucide-react';
 import { SHOP } from '@/lib/shop';
+import { AdminDialogHost } from '@/components/admin/Dialog';
 
 const MENU: { name: string; path: string; icon: LucideIcon; exact?: boolean }[] = [
     { name: '홈', path: '/admin', icon: Home, exact: true },
@@ -64,6 +65,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                     </Link>
                 ))}
             </nav>
+
+            <AdminDialogHost />
         </div>
     );
 }

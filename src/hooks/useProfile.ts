@@ -31,6 +31,7 @@ export interface UseProfileReturn {
     handleCompletePostcode: (data: any) => void;
     // 주문
     orders: Order[];
+    reloadOrders: () => void;
     // 비밀번호
     isChangingPassword: boolean;
     setIsChangingPassword: (v: boolean) => void;
@@ -211,6 +212,7 @@ export function useProfile(): UseProfileReturn {
         openPostcode, setOpenPostcode,
         handleUpdateProfile, handleCompletePostcode,
         orders,
+        reloadOrders: () => { if (user?.id) fetchOrders(user.id); },
         isChangingPassword, setIsChangingPassword,
         currentPassword, setCurrentPassword,
         newPassword, setNewPassword,

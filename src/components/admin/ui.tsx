@@ -46,11 +46,11 @@ export function StatusBadge({ status }: { status: string }) {
 }
 
 export const btn = {
-    primary: 'inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-blue-600 text-white text-base font-bold hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed',
-    dark: 'inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-gray-900 text-white text-base font-bold hover:bg-black disabled:opacity-50',
-    outline: 'inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border-2 border-gray-300 bg-white text-gray-800 text-base font-bold hover:bg-gray-50 disabled:opacity-50',
-    danger: 'inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border-2 border-red-200 bg-white text-red-600 text-base font-bold hover:bg-red-50 disabled:opacity-50',
-    green: 'inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-green-600 text-white text-base font-bold hover:bg-green-700 disabled:opacity-50',
+    primary: 'inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl whitespace-nowrap bg-blue-600 text-white text-base font-bold hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed',
+    dark: 'inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl whitespace-nowrap bg-gray-900 text-white text-base font-bold hover:bg-black disabled:opacity-50',
+    outline: 'inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl whitespace-nowrap border-2 border-gray-300 bg-white text-gray-800 text-base font-bold hover:bg-gray-50 disabled:opacity-50',
+    danger: 'inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl whitespace-nowrap border-2 border-red-200 bg-white text-red-600 text-base font-bold hover:bg-red-50 disabled:opacity-50',
+    green: 'inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl whitespace-nowrap bg-green-600 text-white text-base font-bold hover:bg-green-700 disabled:opacity-50',
 };
 
 export const input = 'w-full px-4 py-3 rounded-xl border-2 border-gray-200 bg-white text-gray-900 text-lg focus:border-blue-500 focus:outline-none placeholder:text-gray-400';

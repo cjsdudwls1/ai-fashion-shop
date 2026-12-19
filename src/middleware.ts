@@ -35,12 +35,16 @@ export async function middleware(request: NextRequest) {
     try {
         const { data, error } = await supabase.auth.getUser()
         if (error) {
-            // Invalid Refresh Token 등 인증 오류 시 세션 삭제 후 비로그인 처리
+            // 그냥 로그인 안 한 방문자(세션 없음)는 비로그인 상태로 통과
+            // (이걸 오류로 보면 '문의하기' 같은 공개 페이지에서도 로그인 화면으로 튕겨나감)
+            // Invalid Refresh Token 등 진짜 인증 오류일 때만 세션 삭제 후 로그인 화면으로
             if (
-                error.message?.includes('Refresh Token Not Found') ||
-                error.message?.includes('Invalid Refresh Token') ||
-                error.status === 400 ||
-                error.status === 401
+                error.name !== 'AuthSessionMissingError' && (
+                    error.message?.includes('Refresh Token Not Found') ||
+                    error.message?.includes('Invalid Refresh Token') ||
+                    error.status === 400 ||
+                    error.status === 401
+                )
             ) {
                 await supabase.auth.signOut()
                 const url = request.nextUrl.clone()

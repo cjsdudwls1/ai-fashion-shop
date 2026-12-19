@@ -127,11 +127,18 @@ async function getOrderBy(column: 'id' | 'payment_id', value: string): Promise<O
     return (data as Order) || null;
 }
 
-/** 주문 취소 + 재고 복구 (DB 함수) */
-export async function cancelOrderInDb(orderId: string, reason: string) {
-    const { data, error } = await supabaseAdmin.rpc('cancel_order', { p_order_id: orderId, p_reason: reason });
-    if (error) throw new Error(error.message);
-    return data as { success: boolean; already: boolean; previous_status: string };
+/** 주문 취소 + 재고 복구 (DB 함수). allowed 를 주면 그 상태일 때만 취소 */
+export async function cancelOrderInDb(orderId: string, reason: string, allowed?: string[]) {
+    const { data, error } = await supabaseAdmin.rpc('cancel_order', {
+        p_order_id: orderId, p_reason: reason, ...(allowed ? { p_allowed: allowed } : {}),
+    });
+    if (error) {
+        if (error.code === 'PGRST202' || error.code === '42883') {
+            throw new UserError('DB 업데이트가 필요합니다. 판매자에게 문의해주세요.');
+        }
+        throw new Error(error.message);
+    }
+    return data as { success: boolean; already: boolean; not_allowed?: boolean; previous_status: string };
 }
 
 /**
@@ -232,11 +239,14 @@ export async function expireStalePendingOrders(): Promise<number> {
     return count;
 }
 
-/** 관리자 주문 취소: 카드결제는 포트원 환불까지 처리 */
-export async function adminCancelOrder(orderId: string, reason: string): Promise<{ refunded: boolean }> {
+/** 관리자 주문 취소: 카드결제는 포트원 환불까지 처리. 무통장은 환불 계좌만 기록 */
+export async function adminCancelOrder(orderId: string, reason: string, refundAccount?: string): Promise<{ refunded: boolean }> {
     const order = await getOrderBy('id', orderId);
     if (!order) throw new UserError('주문을 찾을 수 없습니다.');
     if (order.status === 'cancelled') throw new UserError('이미 취소된 주문입니다.');
+    if (refundAccount?.trim()) {
+        await supabaseAdmin.from('orders').update({ refund_account: refundAccount.trim().slice(0, 200) }).eq('id', orderId);
+    }
 
     let refunded = false;
     if (order.payment_method === 'card' && order.payment_id && !order.refunded && order.status !== 'pending_payment') {
@@ -246,4 +256,75 @@ export async function adminCancelOrder(orderId: string, reason: string): Promise
     await cancelOrderInDb(orderId, reason || '판매자 취소');
     if (refunded) await supabaseAdmin.from('orders').update({ refunded: true }).eq('id', orderId);
     return { refunded };
+}
+
+/** 취소됐지만 아직 돈을 돌려주지 않은 주문인지 (입금/결제가 확인된 뒤 취소된 경우) */
+export function needsRefund(o: Pick<Order, 'status' | 'paid_at' | 'refunded'>): boolean {
+    return o.status === 'cancelled' && !!o.paid_at && !o.refunded;
+}
+
+/** 고객이 직접 취소할 수 있는 상태: 입금 대기 / 발송 전 */
+export const CUSTOMER_CANCELABLE = ['payment_confirming', 'paid'];
+
+/**
+ * 고객 직접 취소 (발송 전까지만)
+ * - 입금 전: 바로 취소 + 재고 복구
+ * - 카드결제: 취소 + 카드 환불
+ * - 무통장 입금 완료: 취소 + 환불 계좌 기록 → 관리자가 '환불 필요'에서 송금
+ */
+export async function customerCancelOrder(
+    order: Order,
+    reason: string,
+    refundAccount: string,
+): Promise<{ refunded: boolean; needsManualRefund: boolean }> {
+    if (!CUSTOMER_CANCELABLE.includes(order.status)) {
+        throw new UserError('이미 발송 준비가 시작되어 직접 취소할 수 없습니다. 판매자에게 연락해주세요.');
+    }
+    const isCard = order.payment_method === 'card';
+    const wasPaid = order.status === 'paid';
+    const account = refundAccount.trim().slice(0, 200);
+    if (wasPaid && !isCard && !account) throw new UserError('환불받으실 계좌를 입력해주세요.');
+
+    // 1) 상태 확인과 취소를 DB에서 한 번에 (그 사이 관리자가 발송 처리했으면 취소 안 됨)
+    const r = await cancelOrderInDb(order.id, `고객 취소: ${reason || '사유 없음'}`.slice(0, 200), CUSTOMER_CANCELABLE);
+    if (r.not_allowed) throw new UserError('방금 발송 처리되어 직접 취소할 수 없습니다. 판매자에게 연락해주세요.');
+    if (account) await supabaseAdmin.from('orders').update({ refund_account: account }).eq('id', order.id);
+
+    // 2) 카드결제는 바로 환불. 실패하면 관리자 '환불 필요' 목록에 남는다.
+    let refunded = false;
+    if (wasPaid && isCard && order.payment_id) {
+        try {
+            await cancelPayment(order.payment_id, '고객 주문 취소');
+            await supabaseAdmin.from('orders').update({ refunded: true }).eq('id', order.id);
+            refunded = true;
+        } catch (e) {
+            console.error('[customerCancelOrder] card refund', e);
+        }
+    }
+    const needsManualRefund = wasPaid && !refunded;
+
+    const lines = [
+        `❌ <b>고객이 주문을 취소했어요</b>`,
+        `주문번호: ${order.guest_order_code}`,
+        `주문자: ${escapeHtml(order.shipping_name || '')}`,
+        `금액: ${order.total_amount.toLocaleString()}원`,
+        `사유: ${escapeHtml(reason || '-')}`,
+        needsManualRefund
+            ? (isCard ? '⚠️ 카드 자동 환불 실패 → 관리자 화면 [환불 필요]에서 처리해주세요' : `💸 환불 필요: ${escapeHtml(account)}`)
+            : wasPaid ? '카드 환불 완료' : '입금 전 취소 (환불 없음)',
+        '재고는 자동으로 복구됐습니다.',
+    ];
+    sendTelegramNotification(lines.join('\n')).catch(err => console.error('telegram', err));
+    return { refunded, needsManualRefund };
+}
+
+/** 관리자: 카드결제 환불 다시 시도 (취소는 됐는데 카드 환불이 실패한 경우) */
+export async function retryCardRefund(orderId: string): Promise<void> {
+    const order = await getOrderBy('id', orderId);
+    if (!order) throw new UserError('주문을 찾을 수 없습니다.');
+    if (!needsRefund(order) || order.payment_method !== 'card' || !order.payment_id) {
+        throw new UserError('카드 환불할 주문이 아닙니다. 새로고침 해주세요.');
+    }
+    await cancelPayment(order.payment_id, '주문 취소 환불');
+    await supabaseAdmin.from('orders').update({ refunded: true, updated_at: new Date().toISOString() }).eq('id', orderId);
 }

@@ -10,7 +10,7 @@ import { won, variantLabel } from '@/lib/productUtils';
 
 interface Dashboard {
     todaySales: number; todayOrders: number; monthSales: number;
-    waitingDeposit: number; toShip: number; shipping: number;
+    waitingDeposit: number; toShip: number; shipping: number; refundCount: number;
     productCount: number; activeCount: number; soldOutCount: number;
     lowStock: { productId: string; name: string; imageUrl: string; color: string; size: string; stock: number }[];
     daily: { date: string; amount: number; count: number }[];
@@ -34,6 +34,18 @@ export default function AdminHome() {
             <PageTitle title="오늘의 현황" desc="처리할 일부터 확인하세요." right={
                 <Link href="/admin/products/new" className={btn.primary}><Plus size={20} /> 상품 등록</Link>
             } />
+
+            {/* 환불 필요 (있을 때만) */}
+            {d.refundCount > 0 && (
+                <Link href="/admin/orders?status=refund" className="flex items-center gap-4 rounded-2xl border-2 border-red-300 bg-red-50 p-5 active:scale-[0.99]">
+                    <AlertTriangle size={30} className="text-red-600 shrink-0" />
+                    <div className="flex-1">
+                        <p className="text-xl font-extrabold text-red-700">환불해야 할 주문 {d.refundCount}건</p>
+                        <p className="text-red-700/80">취소된 주문입니다. 눌러서 고객에게 돈을 돌려주세요.</p>
+                    </div>
+                    <ChevronRight className="text-red-600" />
+                </Link>
+            )}
 
             {/* 할 일 */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
