@@ -33,6 +33,7 @@ export interface Order {
     cancelled_at: string | null;
     cancel_reason: string | null;
     refunded: boolean | null;
+    refund_account?: string | null;
     admin_memo: string | null;
     created_at: string;
     updated_at: string;

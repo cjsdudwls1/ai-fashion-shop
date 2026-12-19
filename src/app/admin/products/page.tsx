@@ -7,11 +7,14 @@ import Image from 'next/image';
 import { Plus, Search, Pencil, Trash2, Eye, EyeOff } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api, Card, Loading, PageTitle, btn, input } from '@/components/admin/ui';
+import { ask } from '@/components/admin/Dialog';
 import type { Product } from '@/lib/types';
 import { totalStock, won } from '@/lib/productUtils';
 import { categoryLabel } from '@/lib/constants';
 
 type Filter = 'all' | 'active' | 'hidden' | 'soldout';
+
+const actionBtn = 'inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border-2 border-gray-200 bg-white text-base font-bold whitespace-nowrap hover:bg-gray-50';
 
 export default function AdminProductsPage() {
     const [products, setProducts] = useState<Product[] | null>(null);
@@ -40,7 +43,12 @@ export default function AdminProductsPage() {
     };
 
     const remove = async (p: Product) => {
-        if (!confirm(`'${p.name}' 상품을 삭제할까요?\n(기존 주문 기록은 그대로 남습니다)`)) return;
+        const ok = await ask({
+            title: '이 상품을 삭제할까요?',
+            message: <><b>{p.name}</b><br />쇼핑몰에서 사라지고 되살릴 수 없습니다.<br />(이미 들어온 주문 기록은 그대로 남습니다)<br /><br />잠깐 안 팔 거라면 [숨기기]를 누르세요.</>,
+            confirmText: '삭제하기', danger: true,
+        });
+        if (!ok) return;
         try {
             await api(`/api/admin/products/${p.id}`, { method: 'DELETE' });
             toast.success('삭제했습니다');
@@ -64,12 +72,12 @@ export default function AdminProductsPage() {
             <div className="flex flex-col md:flex-row gap-3 mb-5">
                 <div className="relative flex-1">
                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
-                    <input className={`${input} pl-12`} placeholder="상품명 검색" value={q} onChange={e => setQ(e.target.value)} />
+                    <input type="search" enterKeyHint="search" className={`${input} pl-12`} placeholder="상품명 검색" value={q} onChange={e => setQ(e.target.value)} />
                 </div>
-                <div className="flex gap-2 overflow-x-auto">
+                <div className="grid grid-cols-4 gap-2 md:flex">
                     {([['all', '전체'], ['active', '판매중'], ['hidden', '숨김'], ['soldout', '품절']] as [Filter, string][]).map(([k, l]) => (
                         <button key={k} onClick={() => setFilter(k)}
-                            className={`px-4 py-3 rounded-xl font-bold whitespace-nowrap border-2 ${filter === k ? 'bg-gray-900 text-white border-gray-900' : 'bg-white border-gray-200 text-gray-600'}`}>
+                            className={`px-1 md:px-4 py-3 rounded-xl font-bold whitespace-nowrap border-2 ${filter === k ? 'bg-gray-900 text-white border-gray-900' : 'bg-white border-gray-200 text-gray-600'}`}>
                             {l} {counts[k]}
                         </button>
                     ))}
@@ -106,12 +114,13 @@ export default function AdminProductsPage() {
                                         <span className="text-gray-500 ml-3">재고 {stock}개</span>
                                     </p>
                                 </div>
+                                {/* 아이콘만 있으면 헷갈리므로 글자를 함께 표시 */}
                                 <div className="flex flex-col md:flex-row gap-2 shrink-0">
-                                    <Link href={`/admin/products/${p.id}`} className="p-3 rounded-xl border-2 border-gray-200 hover:bg-gray-50" title="수정"><Pencil size={20} /></Link>
-                                    <button onClick={() => toggleActive(p)} className="p-3 rounded-xl border-2 border-gray-200 hover:bg-gray-50" title={p.isActive ? '숨기기' : '판매하기'}>
-                                        {p.isActive ? <EyeOff size={20} /> : <Eye size={20} className="text-green-600" />}
+                                    <Link href={`/admin/products/${p.id}`} className={actionBtn}><Pencil size={18} />수정</Link>
+                                    <button onClick={() => toggleActive(p)} className={`${actionBtn} ${p.isActive ? '' : 'text-green-700 border-green-300'}`}>
+                                        {p.isActive ? <><EyeOff size={18} />숨기기</> : <><Eye size={18} />판매하기</>}
                                     </button>
-                                    <button onClick={() => remove(p)} className="p-3 rounded-xl border-2 border-red-100 text-red-500 hover:bg-red-50" title="삭제"><Trash2 size={20} /></button>
+                                    <button onClick={() => remove(p)} className={`${actionBtn} border-red-100 text-red-600 hover:bg-red-50`}><Trash2 size={18} />삭제</button>
                                 </div>
                             </Card>
                         );

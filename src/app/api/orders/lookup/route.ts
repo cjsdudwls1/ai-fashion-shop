@@ -13,7 +13,7 @@ export async function POST(req: NextRequest) {
             .from('orders')
             .select(`id, status, total_amount, items_amount, shipping_fee, shipping_name, shipping_phone, shipping_address,
                      shipping_memo, guest_order_code, payment_method, depositor_name, tracking_company, tracking_number,
-                     created_at, order_items ( id, product_id, product_title, product_image, quantity, price_at_purchase, item_option )`)
+                     created_at, paid_at, cancel_reason, refunded, refund_account, order_items ( id, product_id, product_title, product_image, quantity, price_at_purchase, item_option )`)
             .eq('guest_order_code', String(code).trim().toUpperCase())
             .maybeSingle();
 

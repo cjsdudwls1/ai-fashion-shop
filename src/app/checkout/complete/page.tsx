@@ -29,6 +29,7 @@ export default function CompletePage() {
 function Complete() {
     const params = useSearchParams();
     const clearCart = useCartStore(s => s.clearCart);
+    const setBuyNowItem = useCartStore(s => s.setBuyNowItem);
     // URL 만으로 결정되는 결과 (무통장 / 결제실패 / 잘못된 접근)
     const immediate = useMemo<State | null>(() => {
         if (params.get('method') === 'bank') {
@@ -58,11 +59,13 @@ function Complete() {
             .then(async r => {
                 const d = await r.json();
                 if (!r.ok) throw new Error(d.error || '결제 확인에 실패했습니다.');
-                clearCart();
+                // 바로구매였으면 그 상품만 비우고 장바구니는 그대로
+                if (sessionStorage.getItem('checkoutMode') === 'buynow') setBuyNowItem(null); else clearCart();
+                sessionStorage.removeItem('checkoutMode');
                 setVerified({ kind: 'paid', code: d.orderCode });
             })
             .catch(e => setVerified({ kind: 'failed', message: `${e.message}\n문제가 계속되면 ${SHOP.phone}로 연락주세요.` }));
-    }, [params, clearCart]);
+    }, [params, clearCart, setBuyNowItem]);
 
     const state = immediate || verified;
 

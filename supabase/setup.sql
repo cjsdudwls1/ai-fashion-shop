@@ -219,6 +219,8 @@ alter table public.orders add column if not exists refunded boolean not null def
 alter table public.orders add column if not exists admin_memo text;
 alter table public.orders add column if not exists stock_restored boolean not null default false;
 alter table public.orders add column if not exists depositor_name text;
+-- 무통장입금 주문 취소 시 고객에게 돌려줄 환불 계좌 (예: 농협 351-1234-5678-90 홍길동)
+alter table public.orders add column if not exists refund_account text;
 create index if not exists orders_payment_id_idx on public.orders(payment_id);
 create index if not exists orders_status_idx on public.orders(status);
 create index if not exists orders_created_at_idx on public.orders(created_at desc);
@@ -400,7 +402,9 @@ $$;
 -- ---------------------------------------------------------------------
 -- 8. 주문 취소 + 재고 복구 (중복 실행해도 재고는 한 번만 복구)
 -- ---------------------------------------------------------------------
-create or replace function public.cancel_order(p_order_id uuid, p_reason text default null)
+-- p_allowed: 지정하면 해당 상태일 때만 취소 (고객 직접 취소 시 '발송 전'만 허용하기 위해 사용)
+drop function if exists public.cancel_order(uuid, text);
+create or replace function public.cancel_order(p_order_id uuid, p_reason text default null, p_allowed text[] default null)
 returns jsonb
 language plpgsql
 security definer
@@ -420,6 +424,9 @@ begin
   end if;
   if v_order.status = 'cancelled' then
     return jsonb_build_object('success', true, 'already', true, 'previous_status', v_order.status);
+  end if;
+  if p_allowed is not null and not (v_order.status = any(p_allowed)) then
+    return jsonb_build_object('success', false, 'not_allowed', true, 'previous_status', v_order.status);
   end if;
 
   if not v_order.stock_restored then
@@ -455,9 +462,12 @@ $$;
 -- ---------------------------------------------------------------------
 -- 9. 재고 수량 직접 설정 (관리자 재고관리 화면)
 -- ---------------------------------------------------------------------
+-- p_expected: 관리자가 화면을 열었을 때 보던 재고. 그 사이 주문/취소로 재고가 바뀌었으면
+--             '관리자가 바꾼 만큼(p_stock - p_expected)'만 더하거나 빼서 덮어쓰기를 막는다.
 drop function if exists public.set_variant_stock(uuid, text, text, int, text);
+drop function if exists public.set_variant_stock(text, text, text, int, text);
 create or replace function public.set_variant_stock(
-  p_product_id text, p_color text, p_size text, p_stock int, p_memo text default null)
+  p_product_id text, p_color text, p_size text, p_stock int, p_memo text default null, p_expected int default null)
 returns jsonb
 language plpgsql
 security definer
@@ -468,6 +478,7 @@ declare
   v_name text;
   v_idx int;
   v_old int;
+  v_new int;
 begin
   if p_stock < 0 then
     raise exception '재고는 0 이상이어야 합니다.';
@@ -485,21 +496,97 @@ begin
     raise exception '옵션을 찾을 수 없습니다.';
   end if;
   v_old := coalesce((v_variants->v_idx->>'stock')::int, 0);
-  if v_old = p_stock then
-    return jsonb_build_object('success', true, 'stock', p_stock);
+  v_new := p_stock;
+  if p_expected is not null and p_expected <> v_old then
+    v_new := greatest(0, v_old + (p_stock - p_expected));
   end if;
-  v_variants := jsonb_set(v_variants, array[v_idx::text, 'stock'], to_jsonb(p_stock));
+  if v_old = v_new then
+    return jsonb_build_object('success', true, 'stock', v_new);
+  end if;
+  v_variants := jsonb_set(v_variants, array[v_idx::text, 'stock'], to_jsonb(v_new));
   update products set variants = v_variants, updated_at = now() where id::text = p_product_id;
   insert into stock_logs (product_id, product_name, color, size, change, stock_after, reason, memo)
-  values (p_product_id, v_name, p_color, p_size, p_stock - v_old, p_stock, 'adjust', p_memo);
-  return jsonb_build_object('success', true, 'stock', p_stock);
+  values (p_product_id, v_name, p_color, p_size, v_new - v_old, v_new, 'adjust', p_memo);
+  return jsonb_build_object('success', true, 'stock', v_new);
+end;
+$$;
+
+-- ---------------------------------------------------------------------
+-- 10. 상품 수정 화면의 옵션/재고 저장
+--   p_variants: 저장할 옵션 목록 [{color,size,stock}]
+--   p_base    : 수정 화면을 열었을 때의 옵션/재고 (같은 형식)
+--   수정 화면을 연 뒤 주문·취소로 재고가 바뀌었어도, 관리자가 바꾼 만큼만 반영한다.
+--   (예: 열 때 5개 → 그 사이 1개 팔림(4개) → 관리자가 숫자는 안 건드리고 저장 → 4개 유지)
+-- ---------------------------------------------------------------------
+create or replace function public.save_product_variants(
+  p_product_id text, p_variants jsonb, p_base jsonb default '[]'::jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_cur jsonb;
+  v_name text;
+  v_out jsonb := '[]'::jsonb;
+  v record;
+  v_color text;
+  v_size text;
+  v_form int;
+  v_cur_stock int;
+  v_base_stock int;
+  v_new int;
+begin
+  select variants, name into v_cur, v_name from products where id::text = p_product_id for update;
+  if not found then
+    raise exception '상품을 찾을 수 없습니다.';
+  end if;
+
+  for v in select e.val from jsonb_array_elements(coalesce(p_variants, '[]'::jsonb)) as e(val) loop
+    v_color := coalesce(v.val->>'color', '');
+    v_size := coalesce(v.val->>'size', '');
+    v_form := greatest(0, coalesce((v.val->>'stock')::int, 0));
+
+    select (c.val->>'stock')::int into v_cur_stock
+    from jsonb_array_elements(coalesce(v_cur, '[]'::jsonb)) as c(val)
+    where coalesce(c.val->>'color','') = v_color and coalesce(c.val->>'size','') = v_size
+    limit 1;
+
+    select (b.val->>'stock')::int into v_base_stock
+    from jsonb_array_elements(coalesce(p_base, '[]'::jsonb)) as b(val)
+    where coalesce(b.val->>'color','') = v_color and coalesce(b.val->>'size','') = v_size
+    limit 1;
+
+    if v_cur_stock is null or v_base_stock is null then
+      v_new := v_form;  -- 새로 추가한 옵션
+    else
+      v_new := greatest(0, v_cur_stock + (v_form - v_base_stock));
+    end if;
+
+    v_out := v_out || jsonb_build_array(jsonb_build_object('color', v_color, 'size', v_size, 'stock', v_new));
+
+    if v_new <> coalesce(v_cur_stock, 0) then
+      insert into stock_logs (product_id, product_name, color, size, change, stock_after, reason, memo)
+      values (p_product_id, v_name, v_color, v_size, v_new - coalesce(v_cur_stock, 0), v_new, 'edit', '상품 수정');
+    end if;
+    v_cur_stock := null;
+    v_base_stock := null;
+  end loop;
+
+  if jsonb_array_length(v_out) = 0 then
+    v_out := '[{"color":"","size":"","stock":0}]'::jsonb;
+  end if;
+
+  update products set variants = v_out, updated_at = now() where id::text = p_product_id;
+  return jsonb_build_object('success', true, 'variants', v_out);
 end;
 $$;
 
 -- 위 함수들은 서버(service role)에서만 호출하도록 일반 사용자 실행권한 회수
 revoke execute on function public.create_order(jsonb, jsonb) from public, anon, authenticated;
-revoke execute on function public.cancel_order(uuid, text) from public, anon, authenticated;
-revoke execute on function public.set_variant_stock(text, text, text, int, text) from public, anon, authenticated;
+revoke execute on function public.cancel_order(uuid, text, text[]) from public, anon, authenticated;
+revoke execute on function public.set_variant_stock(text, text, text, int, text, int) from public, anon, authenticated;
+revoke execute on function public.save_product_variants(text, jsonb, jsonb) from public, anon, authenticated;
 
 -- 예전 버전에 남아 있는 complete_order 함수(현재 코드에서 안 씀): 일반 사용자 실행권한 회수
 do $$

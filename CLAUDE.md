@@ -85,7 +85,11 @@ npm run dev
 
 ### 주문/재고 규칙
 - 가격·배송비는 항상 서버에서 재계산 (클라이언트 값 신뢰 금지)
-- 재고 차감/복구는 DB 함수 `create_order`, `cancel_order`, `set_variant_stock` 으로만 (원자적 처리)
+- 재고 차감/복구는 DB 함수 `create_order`, `cancel_order`, `set_variant_stock`, `save_product_variants` 으로만 (원자적 처리)
+- 관리자 재고 저장은 화면을 연 시점의 재고(`p_expected` / `p_base`)를 같이 보내서, 그 사이 들어온 주문 재고를 덮어쓰지 않는다
+- 고객 직접 취소는 발송 전(`payment_confirming`, `paid`)만: `cancel_order(..., p_allowed)` 로 상태 확인과 취소를 한 번에
+- 환불 필요 = `status='cancelled' and paid_at is not null and refunded=false` (무통장은 `refund_account` 에 고객 계좌)
+- 관리자 화면에서 `confirm()`/`prompt()` 대신 `ask()` (components/admin/Dialog.tsx) 사용 — 운영자가 어르신이라 큰 글씨 확인창
 - 재고는 `products.variants` (jsonb: [{color,size,stock}])
 - 주문 상태: pending_payment → paid → shipped → delivered / payment_confirming(무통장) / cancelled
 

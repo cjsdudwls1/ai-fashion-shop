@@ -5,14 +5,19 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Loader2 } from 'lucide-react';
 import { api, Card, Loading, PageTitle, btn, input, label } from '@/components/admin/ui';
+import { useUnsavedGuard } from '@/components/admin/useUnsavedGuard';
 import type { ShopSettings } from '@/lib/types';
 import { won } from '@/lib/productUtils';
 
 export default function SettingsPage() {
     const [s, setS] = useState<ShopSettings | null>(null);
     const [saving, setSaving] = useState(false);
+    const [savedSnap, setSavedSnap] = useState('');
 
-    useEffect(() => { api<ShopSettings>('/api/admin/settings').then(setS).catch(e => toast.error(e.message)); }, []);
+    useEffect(() => {
+        api<ShopSettings>('/api/admin/settings').then(d => { setS(d); setSavedSnap(JSON.stringify(d)); }).catch(e => toast.error(e.message));
+    }, []);
+    useUnsavedGuard(!!s && JSON.stringify(s) !== savedSnap, '설정을 고쳤는데 아직 [설정 저장]을 안 누르셨습니다.\n이대로 나가면 고친 내용이 사라집니다.');
     if (!s) return <Loading />;
 
     const set = <K extends keyof ShopSettings>(k: K, v: ShopSettings[K]) => setS({ ...s, [k]: v });
@@ -22,6 +27,7 @@ export default function SettingsPage() {
         setSaving(true);
         try {
             await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify(s) });
+            setSavedSnap(JSON.stringify(s));
             toast.success('설정을 저장했습니다');
         } catch (e) {
             toast.error((e as Error).message);
