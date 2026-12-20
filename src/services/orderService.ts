@@ -5,7 +5,7 @@ import { generateOrderCode, digitsOnly } from '@/lib/orderUtils';
 import type { CreateOrderInput, Order } from '@/types/order';
 import { getShopSettings } from '@/lib/server/settings';
 import { calcShippingFee } from '@/lib/shipping';
-import { variantLabel } from '@/lib/productUtils';
+import { variantLabel, isProductId } from '@/lib/productUtils';
 import { getPayment, cancelPayment } from '@/lib/server/portone';
 import { sendTelegramNotification } from '@/lib/telegramUtils';
 
@@ -34,6 +34,8 @@ export async function createOrder(input: CreateOrderInput, userId: string | null
     if (digitsOnly(s.phone).length < 9) throw new UserError('연락처를 정확히 입력해주세요.');
     if (paymentMethod === 'bank_transfer' && !depositorName) throw new UserError('입금자명을 입력해주세요.');
     for (const it of items) {
+        // 잘못된 형식의 상품 ID 가 DB 로 가면 22P02 오류(500)가 나므로 미리 차단
+        if (!isProductId(it.id)) throw new UserError('판매가 종료된 상품이 장바구니에 있습니다. 장바구니를 확인해주세요.');
         if (!Number.isInteger(it.quantity) || it.quantity < 1 || it.quantity > 99) throw new UserError('수량이 올바르지 않습니다.');
     }
 
@@ -239,7 +241,13 @@ export async function adminCancelOrder(orderId: string, reason: string): Promise
     if (order.status === 'cancelled') throw new UserError('이미 취소된 주문입니다.');
 
     let refunded = false;
-    if (order.payment_method === 'card' && order.payment_id && !order.refunded && order.status !== 'pending_payment') {
+    let shouldRefund = order.payment_method === 'card' && !!order.payment_id && !order.refunded && order.status !== 'pending_payment';
+    // '결제 진행중' 주문이라도 실제로는 결제가 끝났을 수 있으므로 포트원에 확인 (결제됐으면 환불까지)
+    if (order.payment_method === 'card' && order.payment_id && order.status === 'pending_payment') {
+        const p = await getPayment(order.payment_id).catch(() => null);
+        if (p?.status === 'PAID') shouldRefund = true;
+    }
+    if (shouldRefund && order.payment_id) {
         await cancelPayment(order.payment_id, reason || '판매자 주문 취소');
         refunded = true;
     }

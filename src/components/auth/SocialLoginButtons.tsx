@@ -5,8 +5,10 @@ import { supabase } from '@/lib/supabase'
 
 export default function SocialLoginButtons() {
     const handleOAuthLogin = async (provider: 'google' | 'kakao') => {
-        const isLocal = window.location.hostname === 'localhost';
-        const redirectOrigin = isLocal ? 'http://localhost:3001' : 'https://ai-fashion-shop.netlify.app';
+        // 지금 접속한 주소 기준으로 돌아오게 함 (예전엔 netlify.app 주소가 고정돼 있어
+        // 자체 도메인에서 로그인하면 다른 도메인으로 튕겨 로그인이 풀렸음)
+        // ※ Supabase 대시보드 > Authentication > URL Configuration > Redirect URLs 에 이 주소가 등록돼 있어야 함
+        const redirectOrigin = window.location.origin;
 
         await supabase.auth.signInWithOAuth({
             provider,
