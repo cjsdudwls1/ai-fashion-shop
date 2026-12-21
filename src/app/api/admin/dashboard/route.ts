@@ -37,8 +37,10 @@ export async function GET() {
             return { date: start, amount: list.reduce((s, o) => s + o.total_amount, 0), count: list.length };
         });
 
-        const { data: statusRows } = await supabaseAdmin.from('orders').select('status').in('status', ['payment_confirming', 'paid', 'shipped']);
-        const cnt = (s: string) => (statusRows || []).filter(r => r.status === s).length;
+        // 상태별 건수는 count 쿼리로 (행을 불러와 세면 1000건 제한에 걸림)
+        const countOf = async (s: string) =>
+            (await supabaseAdmin.from('orders').select('id', { count: 'exact', head: true }).eq('status', s)).count || 0;
+        const [waitingDeposit, toShip, shipping] = await Promise.all(['payment_confirming', 'paid', 'shipped'].map(countOf));
 
         const products = await getAllProductsForAdmin();
         const lowStock = products
@@ -51,9 +53,9 @@ export async function GET() {
             todaySales: sales.filter(o => o.created_at >= today).reduce((s, o) => s + o.total_amount, 0),
             todayOrders: sales.filter(o => o.created_at >= today).length,
             monthSales: sales.filter(o => o.created_at >= monthStart).reduce((s, o) => s + o.total_amount, 0),
-            waitingDeposit: cnt('payment_confirming'),
-            toShip: cnt('paid'),
-            shipping: cnt('shipped'),
+            waitingDeposit,
+            toShip,
+            shipping,
             productCount: products.length,
             activeCount: products.filter(p => p.isActive).length,
             soldOutCount: products.filter(p => p.isActive && totalStock(p.variants) === 0).length,
