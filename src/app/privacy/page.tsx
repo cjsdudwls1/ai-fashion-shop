@@ -97,8 +97,8 @@ export default function PrivacyPage() {
               </thead>
               <tbody>
                 <tr style={{ borderBottom: '1px solid var(--border-color)' }}>
-                  <td style={{ padding: '10px 12px' }}>포트원(PortOne)</td>
-                  <td style={{ padding: '10px 12px' }}>전자결제 처리</td>
+                  <td style={{ padding: '10px 12px' }}>(주)포트원 (PortOne)</td>
+                  <td style={{ padding: '10px 12px' }}>전자결제(PG) 연동 및 결제 처리 중계</td>
                 </tr>
                 <tr style={{ borderBottom: '1px solid var(--border-color)' }}>
                   <td style={{ padding: '10px 12px' }}>토스페이먼츠</td>
@@ -111,6 +111,10 @@ export default function PrivacyPage() {
               </tbody>
             </table>
           </div>
+          <p style={{ marginTop: 12 }}>
+            회사는 결제 서비스 제공을 위해 (주)포트원(PortOne)에 전자결제(PG) 연동 및 결제 처리 중계 업무를 위탁하고 있으며,
+            위탁업무 수행과 관련한 개인정보 보호 사항을 관리·감독합니다.
+          </p>
         </section>
 
         <section>
