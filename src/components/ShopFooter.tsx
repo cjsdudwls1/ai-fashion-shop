@@ -30,7 +30,7 @@ export function ShopFooter() {
             <h4 className="text-[11px] font-bold uppercase tracking-[0.2em] mb-4">사업자 정보</h4>
             <div className="flex flex-col gap-1.5 text-[12px] text-[var(--text-secondary)] leading-relaxed">
               <p>상호: {SHOP.companyName} | 대표자: {SHOP.ceo}</p>
-              <p>사업자등록번호: {SHOP.businessNumber}</p>
+              <p>사업자등록번호: {SHOP.businessNumber} <span className="font-medium text-[var(--text-primary)]">(간이과세자)</span></p>
               {SHOP.mailOrderNumber && <p>통신판매업 신고번호: {SHOP.mailOrderNumber}</p>}
               <p>전화: {SHOP.phone} | 이메일: {SHOP.email}</p>
               <p>주소: {SHOP.address}</p>
