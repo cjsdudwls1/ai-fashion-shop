@@ -101,7 +101,7 @@ export default function PrivacyPage() {
                   <td style={{ padding: '10px 12px' }}>전자결제(PG) 연동 및 결제 처리 중계</td>
                 </tr>
                 <tr style={{ borderBottom: '1px solid var(--border-color)' }}>
-                  <td style={{ padding: '10px 12px' }}>토스페이먼츠</td>
+                  <td style={{ padding: '10px 12px' }}>(주)케이지이니시스 (KG이니시스)</td>
                   <td style={{ padding: '10px 12px' }}>신용카드, 계좌이체 등 결제 대행</td>
                 </tr>
                 <tr style={{ borderBottom: '1px solid var(--border-color)' }}>
