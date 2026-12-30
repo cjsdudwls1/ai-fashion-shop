@@ -17,7 +17,7 @@ export default function TermsPage() {
         <section>
           <h2 style={{ fontSize: 18, fontWeight: 600, marginBottom: 12, color: 'var(--text-primary)' }}>제1조 (목적)</h2>
           <p>
-            본 약관은 모딕(MODIC)(이하 &quot;회사&quot;)이 운영하는 인터넷 쇼핑몰 서비스(이하 &quot;서비스&quot;)의
+            본 약관은 진앤호(서비스명: MODIC)(이하 &quot;회사&quot;)이 운영하는 인터넷 쇼핑몰 서비스(이하 &quot;서비스&quot;)의
             이용조건 및 절차에 관한 사항과 기타 필요한 사항을 규정함을 목적으로 합니다.
           </p>
         </section>
