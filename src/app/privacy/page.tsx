@@ -16,7 +16,7 @@ export default function PrivacyPage() {
 
         <section>
           <p>
-            모딕(MODIC)(이하 &quot;회사&quot;)은 개인정보보호법 등 관련 법령에 따라 이용자의 개인정보를 보호하고
+            진앤호(서비스명: MODIC)(이하 &quot;회사&quot;)은 개인정보보호법 등 관련 법령에 따라 이용자의 개인정보를 보호하고
             이와 관련한 고충을 신속하고 원활하게 처리할 수 있도록 다음과 같이 개인정보처리방침을 수립·공개합니다.
           </p>
         </section>
@@ -105,6 +105,10 @@ export default function PrivacyPage() {
                   <td style={{ padding: '10px 12px' }}>신용카드, 계좌이체 등 결제 대행</td>
                 </tr>
                 <tr style={{ borderBottom: '1px solid var(--border-color)' }}>
+                  <td style={{ padding: '10px 12px' }}>한국정보통신(주) (이지페이/KICC)</td>
+                  <td style={{ padding: '10px 12px' }}>신용카드, 간편결제 등 결제 대행</td>
+                </tr>
+                <tr style={{ borderBottom: '1px solid var(--border-color)' }}>
                   <td style={{ padding: '10px 12px' }}>택배사(CJ대한통운 등)</td>
                   <td style={{ padding: '10px 12px' }}>상품 배송</td>
                 </tr>
@@ -140,7 +144,7 @@ export default function PrivacyPage() {
           <h2 style={{ fontSize: 18, fontWeight: 600, marginBottom: 12, color: 'var(--text-primary)' }}>제8조 (개인정보 보호책임자)</h2>
           <div style={{ padding: '16px 20px', background: 'var(--bg-elevated)', borderRadius: 8 }}>
             <ul style={{ paddingLeft: 16, display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <li>개인정보 보호책임자: 대표자</li>
+              <li>개인정보 보호책임자: 대표자 천인호</li>
               <li>연락처: cjsdudwls1357@gmail.com</li>
             </ul>
           </div>
