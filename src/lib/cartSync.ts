@@ -14,8 +14,14 @@ export interface CartCheckResult {
     message?: string;
 }
 
-export async function syncCart(): Promise<CartCheckResult[]> {
-    const items = useCartStore.getState().items;
+/** 주문할 상품 목록: 바로구매면 그 상품 하나, 아니면 장바구니 전체 */
+export function checkoutItems(buyNow: boolean) {
+    const st = useCartStore.getState();
+    return buyNow ? (st.buyNowItem ? [st.buyNowItem] : []) : st.items;
+}
+
+export async function syncCart(buyNow = false): Promise<CartCheckResult[]> {
+    const items = checkoutItems(buyNow);
     if (items.length === 0) return [];
     const res = await fetch('/api/cart/validate', {
         method: 'POST',
@@ -35,7 +41,8 @@ export async function syncCart(): Promise<CartCheckResult[]> {
 
 /** 문제 있는 상품 안내 문구 */
 export function invalidMessage(results: CartCheckResult[]): string | null {
-    const items = useCartStore.getState().items;
+    const st = useCartStore.getState();
+    const items = st.buyNowItem ? [...st.items, st.buyNowItem] : st.items;
     const bad = results.filter(r => !r.valid);
     if (bad.length === 0) return null;
     return bad.map(r => {

@@ -40,6 +40,10 @@ export async function GET() {
         const { data: statusRows } = await supabaseAdmin.from('orders').select('status').in('status', ['payment_confirming', 'paid', 'shipped']);
         const cnt = (s: string) => (statusRows || []).filter(r => r.status === s).length;
 
+        // 취소됐는데 아직 환불 안 된 주문
+        const { count: refundCount } = await supabaseAdmin.from('orders').select('id', { count: 'exact', head: true })
+            .eq('status', 'cancelled').not('paid_at', 'is', null).eq('refunded', false);
+
         const products = await getAllProductsForAdmin();
         const lowStock = products
             .filter(p => p.isActive)
@@ -54,6 +58,7 @@ export async function GET() {
             waitingDeposit: cnt('payment_confirming'),
             toShip: cnt('paid'),
             shipping: cnt('shipped'),
+            refundCount: refundCount || 0,
             productCount: products.length,
             activeCount: products.filter(p => p.isActive).length,
             soldOutCount: products.filter(p => p.isActive && totalStock(p.variants) === 0).length,

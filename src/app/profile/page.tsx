@@ -3,6 +3,7 @@
 import { useProfile } from '@/hooks/useProfile';
 import { useRouter } from 'next/navigation';
 import { getStatusInfo } from '@/lib/orderUtils';
+import { CustomerCancel, RefundNotice } from '@/components/order/CustomerCancel';
 import DaumPostcode from 'react-daum-postcode';
 import { Lock, ImageIcon, ShoppingBag } from 'lucide-react';
 
@@ -224,6 +225,10 @@ export default function ProfilePage() {
                                                     <p style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)', margin: '0 0 6px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>총 결제금액</p>
                                                     <p style={{ fontSize: '22px', fontWeight: 800, color: 'var(--text-primary)', margin: 0 }}>{order.total_amount.toLocaleString()}원</p>
                                                 </div>
+                                            </div>
+                                            <div style={{ padding: '0 24px' }} className="empty:hidden [&:has(>*)]:py-4">
+                                                <RefundNotice order={order} />
+                                                <CustomerCancel order={order} auth={{ orderId: order.id }} onDone={p.reloadOrders} />
                                             </div>
                                         </div>
                                     );

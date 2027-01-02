@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import CheckoutClient from '@/components/checkout/CheckoutClient';
 import { Metadata } from 'next';
 
@@ -7,5 +8,5 @@ export const metadata: Metadata = {
 };
 
 export default function CheckoutPage() {
-    return <CheckoutClient />;
+    return <Suspense fallback={null}><CheckoutClient /></Suspense>;
 }

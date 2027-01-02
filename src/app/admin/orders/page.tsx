@@ -6,12 +6,14 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Image from 'next/image';
 import toast from 'react-hot-toast';
 import { Search, Phone, Copy, ChevronDown, ChevronUp, Loader2, RefreshCw } from 'lucide-react';
-import { api, Card, Loading, PageTitle, StatusBadge, btn, input, formatDate } from '@/components/admin/ui';
+import { api, Card, Loading, PageTitle, StatusBadge, btn, input, formatDate, tabGrid, useAutoRefresh } from '@/components/admin/ui';
+import { ask } from '@/components/admin/Dialog';
 import { COURIERS, PAYMENT_METHOD_LABEL, trackingUrl, getStatusInfo } from '@/lib/orderUtils';
 import { variantLabel, won } from '@/lib/productUtils';
 import type { Order } from '@/types/order';
 
 const TABS: [string, string][] = [
+    ['refund', '환불 필요'],
     ['payment_confirming', '입금 대기'],
     ['paid', '발송 대기'],
     ['shipped', '배송중'],
@@ -36,6 +38,7 @@ function Orders() {
 
     const [reload, setReload] = useState(0);
     const load = () => setReload(n => n + 1);
+    useAutoRefresh(load);
 
     useEffect(() => {
         let alive = true;
@@ -47,14 +50,15 @@ function Orders() {
 
     return (
         <div>
-            <PageTitle title="주문 관리" desc={getStatusInfo(status).description || '전체 주문 목록'} right={
+            <PageTitle title="주문 관리" desc={status === 'refund' ? '취소됐는데 아직 고객에게 돈을 돌려주지 않은 주문입니다.' : getStatusInfo(status).description || '전체 주문 목록'} right={
                 <button onClick={load} className={btn.outline}><RefreshCw size={18} />새로고침</button>
             } />
 
-            <div className="flex gap-2 overflow-x-auto pb-2 mb-4 -mx-1 px-1">
-                {TABS.map(([k, l]) => (
+            <div className={`${tabGrid} mb-4`}>
+                {/* '환불 필요'는 해당 주문이 있을 때만 표시 */}
+                {TABS.filter(([k]) => k !== 'refund' || counts.refund || status === 'refund').map(([k, l]) => (
                     <button key={k} onClick={() => { setOrders(null); router.push(`/admin/orders?status=${k}`); }}
-                        className={`px-4 py-3 rounded-xl font-bold whitespace-nowrap border-2 ${status === k ? 'bg-gray-900 text-white border-gray-900' : 'bg-white border-gray-200 text-gray-600'}`}>
+                        className={`px-2 md:px-4 py-3 rounded-xl font-bold whitespace-nowrap border-2 flex items-center justify-center ${status === k ? 'bg-gray-900 text-white border-gray-900' : 'bg-white border-gray-200 text-gray-600'}`}>
                         {l}{k !== 'all' && counts[k] ? <span className={`ml-1.5 px-2 py-0.5 rounded-full text-sm ${status === k ? 'bg-white text-gray-900' : 'bg-red-500 text-white'}`}>{counts[k]}</span> : null}
                     </button>
                 ))}
@@ -62,7 +66,7 @@ function Orders() {
 
             <form className="relative mb-5" onSubmit={e => { e.preventDefault(); setSearch(q); }}>
                 <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input className={`${input} pl-12`} placeholder="주문번호 / 이름 / 전화번호 / 입금자명 검색 후 Enter" value={q} onChange={e => setQ(e.target.value)} />
+                <input type="search" enterKeyHint="search" className={`${input} pl-12`} placeholder="이름·전화번호 검색" value={q} onChange={e => setQ(e.target.value)} />
             </form>
 
             {!orders ? <Loading /> : orders.length === 0 ? (
@@ -83,6 +87,10 @@ function OrderCard({ order: o, open, onToggle, onChanged }: { order: Order; open
     const [company, setCompany] = useState(o.tracking_company || COURIERS[0].name);
     const [trackNo, setTrackNo] = useState(o.tracking_number || '');
     const [memo, setMemo] = useState(o.admin_memo || '');
+    const [refundAccount, setRefundAccount] = useState(o.refund_account || '');
+    const isCard = o.payment_method === 'card';
+    // 입금/결제 확인 뒤 취소됐는데 아직 돈을 안 돌려준 주문
+    const needsRefund = o.status === 'cancelled' && !!o.paid_at && !o.refunded;
     const items = o.order_items || [];
     const firstImg = items[0]?.product_image;
 
@@ -99,16 +107,53 @@ function OrderCard({ order: o, open, onToggle, onChanged }: { order: Order; open
         }
     };
 
-    const cancel = () => {
-        const isCardPaid = o.payment_method === 'card' && ['paid', 'shipped', 'delivered'].includes(o.status);
-        const msg = isCardPaid
-            ? `주문을 취소하고 카드결제 ${won(o.total_amount)}을 환불할까요?\n재고는 자동으로 복구됩니다.`
-            : o.status === 'payment_confirming'
-                ? '입금 전 주문을 취소할까요? 재고는 자동으로 복구됩니다.'
-                : `주문을 취소할까요? 재고는 자동으로 복구됩니다.\n(무통장입금 고객에게는 직접 계좌로 환불해주셔야 합니다)`;
-        if (!confirm(msg)) return;
-        const reason = prompt('취소 사유 (선택)', '') ?? '';
-        act('cancel', { reason: reason || '판매자 취소' }, '주문을 취소했습니다');
+    const cancel = async () => {
+        const isCardPaid = isCard && ['paid', 'shipped', 'delivered'].includes(o.status);
+        const isBankPaid = !isCard && ['paid', 'shipped', 'delivered'].includes(o.status);
+        const values = await ask({
+            title: '이 주문을 취소할까요?',
+            message: isCardPaid
+                ? `${o.shipping_name}님 주문 ${won(o.total_amount)}\n카드결제가 자동으로 환불되고, 재고는 다시 늘어납니다.`
+                : isBankPaid
+                    ? `${o.shipping_name}님 주문 ${won(o.total_amount)}\n재고는 다시 늘어납니다.\n⚠️ 이미 입금된 주문이라 고객 계좌로 직접 돈을 보내주셔야 합니다.`
+                    : `${o.shipping_name}님 주문 ${won(o.total_amount)}\n아직 입금 전이라 환불할 돈은 없습니다. 재고는 다시 늘어납니다.`,
+            fields: [
+                { name: 'reason', label: '취소 이유 (선택)', choices: ['고객 요청', '품절', '입금 안 됨', '주소 오류'] },
+                ...(isBankPaid ? [{
+                    name: 'refundAccount', label: '환불할 고객 계좌 (모르면 나중에 입력)',
+                    placeholder: '예) 국민 123-45-6789 홍길동', defaultValue: o.refund_account || '',
+                }] : []),
+            ],
+            confirmText: isCardPaid ? '취소하고 환불하기' : '주문 취소하기',
+            cancelText: '그만두기',
+            danger: true,
+        });
+        if (!values) return;
+        act('cancel', { reason: values.reason?.trim() || '판매자 취소', refundAccount: values.refundAccount || '' }, '주문을 취소했습니다');
+    };
+
+    const backToPaid = async () => {
+        const ok = await ask({
+            title: '발송 대기로 되돌릴까요?',
+            message: '송장을 잘못 입력했거나 아직 안 보냈을 때 사용하세요.',
+            confirmText: '되돌리기',
+        });
+        if (ok) act('back_to_paid', {}, '발송 대기로 되돌렸습니다');
+    };
+
+    const refundDone = async () => {
+        const ok = await ask({
+            title: '환불 송금을 마치셨나요?',
+            message: `${refundAccount || '고객 계좌'}\n${won(o.total_amount)}\n\n은행 앱에서 보낸 뒤에 눌러주세요.`,
+            confirmText: '네, 보냈어요',
+            cancelText: '아직이요',
+        });
+        if (ok) act('refund_done', {}, '환불 완료로 표시했습니다');
+    };
+
+    const refundCard = async () => {
+        const ok = await ask({ title: '카드 환불을 다시 시도할까요?', message: `${won(o.total_amount)}이 고객 카드로 환불됩니다.`, confirmText: '카드 환불하기' });
+        if (ok) act('refund_card', {}, '카드 환불을 완료했습니다');
     };
 
     const copy = (text: string) => navigator.clipboard.writeText(text).then(() => toast.success('복사했습니다'));
@@ -124,7 +169,9 @@ function OrderCard({ order: o, open, onToggle, onChanged }: { order: Order; open
                         <StatusBadge status={o.status} />
                         <span className="text-sm text-gray-500">{formatDate(o.created_at)}</span>
                     </div>
-                    <p className="font-extrabold text-lg truncate">{o.shipping_name} · {won(o.total_amount)}</p>
+                    {/* 이름과 금액을 나눠서 금액이 잘리지 않게 */}
+                    <p className="font-extrabold text-lg truncate">{o.shipping_name}</p>
+                    <p className="font-extrabold text-lg text-blue-700">{won(o.total_amount)}</p>
                     <p className="text-gray-500 truncate">{o.order_name || items.map(i => i.product_title).join(', ')}</p>
                 </div>
                 {open ? <ChevronUp className="shrink-0" /> : <ChevronDown className="shrink-0" />}
@@ -138,10 +185,10 @@ function OrderCard({ order: o, open, onToggle, onChanged }: { order: Order; open
                             <div key={it.id} className="flex items-center gap-3 bg-white rounded-xl p-3 border border-gray-100">
                                 {it.product_image && <Image src={it.product_image} alt="" width={48} height={60} className="w-12 h-15 rounded-lg object-cover" />}
                                 <div className="flex-1 min-w-0">
-                                    <p className="font-bold">{it.product_title}</p>
-                                    <p className="text-blue-700 font-bold">{variantLabel(it.item_option?.color, it.item_option?.size)} · {it.quantity}개</p>
+                                    <p className="font-bold break-keep">{it.product_title}</p>
+                                    <p className="text-blue-700 font-bold text-lg">{variantLabel(it.item_option?.color, it.item_option?.size)} · {it.quantity}개</p>
+                                    <p className="text-gray-600">{won(it.price_at_purchase * it.quantity)}</p>
                                 </div>
-                                <span className="font-bold whitespace-nowrap">{won(it.price_at_purchase * it.quantity)}</span>
                             </div>
                         ))}
                     </div>
@@ -168,9 +215,40 @@ function OrderCard({ order: o, open, onToggle, onChanged }: { order: Order; open
                             {o.tracking_number && (
                                 <p>송장: {o.tracking_company} {tUrl ? <a href={tUrl} target="_blank" rel="noreferrer" className="text-blue-600 font-bold underline">{o.tracking_number}</a> : o.tracking_number}</p>
                             )}
-                            {o.status === 'cancelled' && <p className="text-red-600">취소: {o.cancel_reason} {o.refunded && '(카드 환불됨)'}</p>}
+                            {o.status === 'cancelled' && <p className="text-red-600">취소: {o.cancel_reason} {o.refunded && '(환불 완료)'}</p>}
+                            {o.refund_account && <p>환불 계좌: <b>{o.refund_account}</b></p>}
                         </div>
                     </div>
+
+                    {/* 환불 필요 */}
+                    {needsRefund && (
+                        <div className="bg-red-50 border-2 border-red-200 rounded-xl p-4 space-y-3">
+                            <p className="text-red-800 text-lg">
+                                취소된 주문입니다. 고객에게 <b>{won(o.total_amount)}</b>을 돌려줘야 합니다.
+                            </p>
+                            {isCard ? (
+                                <>
+                                    <p className="text-red-700">카드 자동 환불이 실패했습니다. 아래 버튼을 눌러 다시 시도하세요.</p>
+                                    <button disabled={busy} onClick={refundCard} className={`${btn.primary} w-full text-lg`}>
+                                        {busy && <Loader2 className="animate-spin" />} 카드 환불 다시 하기
+                                    </button>
+                                </>
+                            ) : (
+                                <>
+                                    <div className="flex flex-col md:flex-row gap-2">
+                                        <input className={input} placeholder="환불 계좌 예) 국민 123-45-6789 홍길동" value={refundAccount} onChange={e => setRefundAccount(e.target.value)} />
+                                        <button disabled={busy} onClick={() => act('refund_account', { refundAccount }, '계좌를 저장했습니다')} className={btn.outline}>계좌 저장</button>
+                                    </div>
+                                    {refundAccount && (
+                                        <button onClick={() => copy(`${refundAccount} ${o.total_amount}원`)} className={`${btn.outline} w-full`}><Copy size={16} />계좌·금액 복사</button>
+                                    )}
+                                    <button disabled={busy} onClick={refundDone} className={`${btn.green} w-full text-lg`}>
+                                        {busy && <Loader2 className="animate-spin" />} 고객 계좌로 환불 보냈어요
+                                    </button>
+                                </>
+                            )}
+                        </div>
+                    )}
 
                     {/* 처리 버튼 */}
                     {o.status === 'payment_confirming' && (
@@ -202,10 +280,10 @@ function OrderCard({ order: o, open, onToggle, onChanged }: { order: Order; open
                             <button disabled={busy} onClick={() => act('deliver', {}, '배송 완료 처리했습니다')} className={btn.green}>배송 완료 처리</button>
                         )}
                         {(o.status === 'shipped' || o.status === 'delivered') && (
-                            <button disabled={busy} onClick={() => confirm('발송 대기 상태로 되돌릴까요?') && act('back_to_paid')} className={btn.outline}>발송 대기로 되돌리기</button>
+                            <button disabled={busy} onClick={backToPaid} className={btn.outline}>발송 대기로 되돌리기</button>
                         )}
                         {o.status !== 'cancelled' && (
-                            <button disabled={busy} onClick={cancel} className={btn.danger}>주문 취소{o.payment_method === 'card' && o.status !== 'pending_payment' ? ' / 환불' : ''}</button>
+                            <button disabled={busy} onClick={cancel} className={btn.danger}>주문 취소{isCard && o.status !== 'pending_payment' ? ' / 환불' : ''}</button>
                         )}
                     </div>
 

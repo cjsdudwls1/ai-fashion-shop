@@ -6,6 +6,7 @@ import { getStatusInfo, trackingUrl } from '@/lib/orderUtils';
 import toast from 'react-hot-toast';
 import { Order } from '@/types/order';
 import { useShopSettings } from '@/hooks/useShopSettings';
+import { CustomerCancel, RefundNotice } from '@/components/order/CustomerCancel';
 
 type RecoveredOrder = { guest_order_code: string; created_at: string; total_amount: number; status: string; order_name: string | null };
 
@@ -313,6 +314,10 @@ export default function OrderLookupPage() {
                                 )}
                             </div>
                         )}
+
+                        {/* 취소/환불 안내 + 고객 직접 취소 (발송 전까지) */}
+                        <RefundNotice order={order} />
+                        <CustomerCancel order={order} auth={{ code: order.guest_order_code || orderCode, phone }} onDone={() => lookup(order.guest_order_code || orderCode, phone)} />
 
                         {/* 주문 상세 */}
                         <div className="bg-white dark:bg-[#1A1A1A] p-6 sm:p-8 rounded-2xl border border-gray-100 dark:border-gray-800">

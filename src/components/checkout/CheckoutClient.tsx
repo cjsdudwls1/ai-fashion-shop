@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect, useRef } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useEffect, useRef, useMemo } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Loader2, X } from 'lucide-react';
 import dynamic from 'next/dynamic';
 
@@ -25,7 +25,15 @@ import { PORTONE_STORE_ID, PORTONE_CHANNEL_KEY, isCardPaymentAvailable } from '@
 
 export default function CheckoutClient() {
     const router = useRouter();
-    const { items, getTotalPrice, clearCart } = useCartStore();
+    // ?buy=now : [바로 구매]로 들어온 경우 그 상품만 결제 (장바구니는 건드리지 않음)
+    const isBuyNow = useSearchParams().get('buy') === 'now';
+    const cartItems = useCartStore(s => s.items);
+    const buyNowItem = useCartStore(s => s.buyNowItem);
+    const clearCart = useCartStore(s => s.clearCart);
+    const setBuyNowItem = useCartStore(s => s.setBuyNowItem);
+    const items = useMemo(() => (isBuyNow ? (buyNowItem ? [buyNowItem] : []) : cartItems), [isBuyNow, buyNowItem, cartItems]);
+    const backUrl = isBuyNow && buyNowItem ? `/products/${buyNowItem.id}` : '/cart';
+    const clearOrdered = () => (isBuyNow ? setBuyNowItem(null) : clearCart());
 
     const { authLoading, defaultShipping } = useCheckoutAuth();
     const {
@@ -50,22 +58,23 @@ export default function CheckoutClient() {
 
     // 최신 가격/재고 동기화
     useEffect(() => {
-        syncCart().then(r => {
+        syncCart(isBuyNow).then(r => {
             const msg = invalidMessage(r);
             if (msg) {
                 toast.error(`주문할 수 없는 상품이 있습니다.\n${msg}`, { duration: 6000 });
-                router.replace('/cart');
+                router.replace(backUrl);
             }
         }).catch(() => {});
-    }, [router]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [router, isBuyNow]);
 
     // 장바구니 비어있으면 리다이렉트
     useEffect(() => {
         if (!authLoading && items.length === 0 && !isOrderCompleted.current) {
-            toast.error('장바구니가 비어있습니다.');
-            router.push('/cart');
+            toast.error(isBuyNow ? '주문할 상품이 없습니다.' : '장바구니가 비어있습니다.');
+            router.push(isBuyNow ? '/products' : '/cart');
         }
-    }, [items, router, authLoading]);
+    }, [items, router, authLoading, isBuyNow]);
 
     // Handle Payment & Validation
     const handlePayment = async () => {
@@ -104,10 +113,12 @@ export default function CheckoutClient() {
 
             // 비회원 주문조회용 연락처 임시 저장
             sessionStorage.setItem('lastOrderPhone', shippingInfo.phone);
+            // 카드결제 완료 페이지에서 장바구니/바로구매 중 무엇을 비울지 알려주기
+            sessionStorage.setItem('checkoutMode', isBuyNow ? 'buynow' : 'cart');
 
             if (paymentMethod === 'bank_transfer') {
                 isOrderCompleted.current = true;
-                clearCart();
+                clearOrdered();
                 router.replace(`/checkout/complete?method=bank&code=${data.orderCode}&amount=${data.totalAmount}`);
                 return;
             }
@@ -155,7 +166,7 @@ export default function CheckoutClient() {
 
     if (items.length === 0) return null;
 
-    const totalPrice = getTotalPrice();
+    const totalPrice = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
     const shippingFee = calcShippingFee(totalPrice, settings);
     const finalPrice = totalPrice + shippingFee;
 

@@ -16,6 +16,7 @@ import { colorsOf, discountRate, findVariant, sizesOf, totalStock } from '@/lib/
 export function ProductDetailView({ product }: { product: Product }) {
     const router = useRouter();
     const addItem = useCartStore(s => s.addItem);
+    const setBuyNowItem = useCartStore(s => s.setBuyNowItem);
     const colors = colorsOf(product.variants);
     const sizes = sizesOf(product.variants);
     const soldOut = totalStock(product.variants) <= 0;
@@ -83,8 +84,9 @@ export function ProductDetailView({ product }: { product: Product }) {
         const err = validate();
         if (err) return toast.error(err);
         setIsPurchasing(true);
-        addItem(cartItem());
-        router.push('/checkout');
+        // 장바구니에 담긴 다른 상품은 그대로 두고, 이 상품만 결제
+        setBuyNowItem(cartItem());
+        router.push('/checkout?buy=now');
     };
 
     const rate = discountRate(product);

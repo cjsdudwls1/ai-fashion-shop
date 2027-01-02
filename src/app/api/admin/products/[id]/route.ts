@@ -1,10 +1,9 @@
 // 관리자 상품 단건 조회 / 수정 / 판매상태 변경 / 삭제
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
-import { adminApi } from '@/lib/server/api';
+import { adminApi, throwDbError } from '@/lib/server/api';
 import { getProductById } from '@/lib/server/products';
 import { toDbProduct } from '@/lib/server/productInput';
-import { variantKey } from '@/lib/productUtils';
 import { revalidatePath } from 'next/cache';
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -24,20 +23,20 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
         const { id } = await params;
         const before = await getProductById(id, true);
         if (!before) return NextResponse.json({ error: '상품을 찾을 수 없습니다.' }, { status: 404 });
-        const row = toDbProduct(await req.json());
+        const body = await req.json();
+        const { variants, ...row } = toDbProduct(body);
+        // 수정 화면을 열었을 때의 재고 (없으면 화면 값 그대로 저장)
+        const baseVariants = Array.isArray(body.baseVariants) ? body.baseVariants : [];
+
+        // 1) 이름·가격·사진 등 재고 외 정보
         const { error } = await supabaseAdmin.from('products').update(row).eq('id', id);
         if (error) throw new Error(error.message);
 
-        // 재고 변경분 기록
-        const old = new Map(before.variants.map(v => [variantKey(v.color, v.size), v.stock]));
-        const logs = row.variants
-            .map(v => ({ v, diff: v.stock - (old.get(variantKey(v.color, v.size)) ?? 0) }))
-            .filter(x => x.diff !== 0)
-            .map(({ v, diff }) => ({
-                product_id: id, product_name: row.name, color: v.color, size: v.size,
-                change: diff, stock_after: v.stock, reason: 'edit', memo: '상품 수정',
-            }));
-        if (logs.length) await supabaseAdmin.from('stock_logs').insert(logs);
+        // 2) 옵션·재고: 화면을 연 뒤 주문/취소로 바뀐 재고는 살리고, 관리자가 바꾼 만큼만 반영 (DB 함수, 원자적)
+        const { error: vErr } = await supabaseAdmin.rpc('save_product_variants', {
+            p_product_id: id, p_variants: variants, p_base: baseVariants,
+        });
+        if (vErr) throwDbError(vErr);
         revalidatePath('/', 'layout');
         return NextResponse.json({ success: true });
     });

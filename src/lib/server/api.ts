@@ -13,6 +13,15 @@ export async function adminApi(fn: () => Promise<Response>): Promise<Response> {
     return safeApi(fn);
 }
 
+/** DB 함수(rpc) 오류를 사람이 읽을 수 있는 메시지로 바꿔 던진다 */
+export function throwDbError(error: { code?: string; message: string }): never {
+    // PGRST202 / 42883: 함수가 없거나 인자가 안 맞음 → setup.sql 을 아직 다시 실행하지 않은 경우
+    if (error.code === 'PGRST202' || error.code === '42883') {
+        throw new UserError('DB 업데이트가 필요합니다. Supabase SQL Editor에서 supabase/setup.sql 을 다시 실행해주세요. (운영가이드 참고)');
+    }
+    throw new Error(error.message);
+}
+
 /** 공용 에러 처리: UserError 는 메시지 그대로, 나머지는 일반 메시지 */
 export async function safeApi(fn: () => Promise<Response>): Promise<Response> {
     try {

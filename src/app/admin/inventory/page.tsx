@@ -7,7 +7,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
 import { Search, Loader2, History, Boxes } from 'lucide-react';
-import { api, Card, Loading, PageTitle, btn, input, formatDate } from '@/components/admin/ui';
+import { api, Card, Loading, PageTitle, btn, input, formatDate, bottomBar } from '@/components/admin/ui';
+import { useUnsavedGuard } from '@/components/admin/useUnsavedGuard';
 import type { Product } from '@/lib/types';
 import { totalStock, variantKey, variantLabel } from '@/lib/productUtils';
 
@@ -49,15 +50,18 @@ function Inventory() {
     }), [products, q, lowOnly]);
 
     const changes = useMemo(() => {
-        const out: { productId: string; color: string; size: string; stock: number }[] = [];
+        // base: 화면을 열었을 때 보던 재고 (그 사이 주문이 들어오면 서버가 바꾼 만큼만 반영)
+        const out: { productId: string; color: string; size: string; stock: number; base: number }[] = [];
         for (const p of products || []) {
             for (const v of p.variants) {
                 const e = edits[keyOf(p.id, v.color, v.size)];
-                if (e !== undefined && e !== '' && Number(e) !== v.stock) out.push({ productId: p.id, color: v.color, size: v.size, stock: Number(e) });
+                if (e !== undefined && e !== '' && Number(e) !== v.stock) out.push({ productId: p.id, color: v.color, size: v.size, stock: Number(e), base: v.stock });
             }
         }
         return out;
     }, [edits, products]);
+
+    useUnsavedGuard(changes.length > 0, `재고 ${changes.length}건을 고쳤는데 아직 [저장]을 안 누르셨습니다.\n이대로 나가면 고친 숫자가 사라집니다.`);
 
     const save = async () => {
         if (changes.length === 0) return;
@@ -106,7 +110,7 @@ function Inventory() {
                     <div className="flex flex-col md:flex-row gap-3 mb-5">
                         <div className="relative flex-1">
                             <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
-                            <input className={`${input} pl-12`} placeholder="상품명 검색" value={q} onChange={e => setQ(e.target.value)} />
+                            <input type="search" enterKeyHint="search" className={`${input} pl-12`} placeholder="상품명 검색" value={q} onChange={e => setQ(e.target.value)} />
                         </div>
                         <button onClick={() => setLowOnly(v => !v)} className={`px-5 py-3 rounded-xl font-bold border-2 ${lowOnly ? 'bg-amber-500 text-white border-amber-500' : 'bg-white border-gray-200'}`}>
                             재고 부족만 보기 ({LOW}개 이하)
@@ -155,7 +159,7 @@ function Inventory() {
                     )}
 
                     {changes.length > 0 && (
-                        <div className="fixed bottom-[72px] md:bottom-0 inset-x-0 md:left-56 z-30 bg-white border-t-2 border-yellow-300 p-3 shadow-lg">
+                        <div className={`${bottomBar} bg-white border-t-2 border-yellow-300 p-3 shadow-lg`}>
                             <div className="max-w-6xl mx-auto flex flex-col md:flex-row gap-2 md:items-center">
                                 <span className="font-extrabold text-lg">{changes.length}건 변경됨</span>
                                 <input className={`${input} md:flex-1`} value={memo} onChange={e => setMemo(e.target.value)} placeholder="메모 (선택) 예: 12/17 입고" />
