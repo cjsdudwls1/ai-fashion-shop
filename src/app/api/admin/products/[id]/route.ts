@@ -24,7 +24,24 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
         const { id } = await params;
         const before = await getProductById(id, true);
         if (!before) return NextResponse.json({ error: '상품을 찾을 수 없습니다.' }, { status: 404 });
-        const row = toDbProduct(await req.json());
+        const body = await req.json();
+        const row = toDbProduct(body);
+
+        // [초과판매 방지] 수정 화면을 열어둔 사이 주문으로 재고가 줄었으면,
+        // 화면의 숫자로 덮어쓰지 않고 '관리자가 바꾼 만큼(증감)'만 현재 재고에 반영한다.
+        //   예) 열 때 10개 → 그 사이 2개 판매(현재 8) → 관리자가 10 그대로 저장 → 8 유지
+        //       열 때 10개 → 그 사이 2개 판매(현재 8) → 관리자가 15로 저장(+5) → 13
+        const loaded: { color?: string; size?: string; stock?: number }[] | undefined = Array.isArray(body.loadedVariants) ? body.loadedVariants : undefined;
+        if (loaded) {
+            const loadedMap = new Map(loaded.map(v => [variantKey(v.color, v.size), Number(v.stock) || 0]));
+            const current = new Map(before.variants.map(v => [variantKey(v.color, v.size), v.stock]));
+            row.variants = row.variants.map(v => {
+                const k = variantKey(v.color, v.size);
+                if (!loadedMap.has(k) || !current.has(k)) return v;
+                return { ...v, stock: Math.max(0, current.get(k)! + (v.stock - loadedMap.get(k)!)) };
+            });
+        }
+
         const { error } = await supabaseAdmin.from('products').update(row).eq('id', id);
         if (error) throw new Error(error.message);
 

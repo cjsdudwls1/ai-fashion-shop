@@ -38,6 +38,8 @@ export default function ProductEditor({ productId }: { productId?: string }) {
     const [colors, setColors] = useState<string[]>([]);
     const [sizes, setSizes] = useState<string[]>([]);
     const [stock, setStock] = useState<Record<string, string>>({});
+    // 수정 화면을 연 시점의 재고 (저장 시 그 사이 팔린 수량을 서버가 반영하도록 함께 보냄)
+    const [loadedVariants, setLoadedVariants] = useState<Variant[] | null>(null);
     const [customColor, setCustomColor] = useState('');
     const [customSize, setCustomSize] = useState('');
     const [bulk, setBulk] = useState('');
@@ -57,6 +59,7 @@ export default function ProductEditor({ productId }: { productId?: string }) {
                 setColors([...new Set(p.variants.map(v => v.color).filter(Boolean))]);
                 setSizes([...new Set(p.variants.map(v => v.size).filter(Boolean))]);
                 setStock(Object.fromEntries(p.variants.map(v => [variantKey(v.color, v.size), String(v.stock)])));
+                setLoadedVariants(p.variants);
             })
             .catch(e => toast.error(e.message))
             .finally(() => setLoading(false));
@@ -131,6 +134,7 @@ export default function ProductEditor({ productId }: { productId?: string }) {
             originalPrice: form.originalPrice ? Number(form.originalPrice) : null,
             images,
             variants,
+            ...(isEdit && loadedVariants ? { loadedVariants } : {}),
         };
         setSaving(true);
         try {

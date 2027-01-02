@@ -127,6 +127,14 @@ export default function CheckoutClient() {
                     phoneNumber: shippingInfo.phone.replace(/\D/g, ''),
                 },
                 redirectUrl: `${window.location.origin}/checkout/complete`,
+            }).catch(async (e: unknown) => {
+                // 결제창을 아예 못 띄운 경우(SDK 오류 등): 방금 만든 주문을 취소해 재고를 돌려놓는다
+                await fetch('/api/payments/cancel', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ paymentId: data.paymentId }),
+                }).catch(() => {});
+                throw e instanceof Error ? e : new Error('결제창을 열지 못했습니다. 잠시 후 다시 시도해주세요.');
             });
 
             const qs = new URLSearchParams({ paymentId: data.paymentId });
